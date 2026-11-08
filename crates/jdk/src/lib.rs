@@ -418,7 +418,11 @@ pub fn get_work_dirs(path: &OsString) -> Result<(PathBuf, PathBuf), JdkError> {
             if let Some(java_folder_name) = java_folder.file_name()
                 && let Some(java_folder_name) = java_folder_name.to_str()
             {
-                let jdk_name = format!("{java_folder_name}_{version}");
+                if java_folder_name == version || version.starts_with(java_folder_name) {
+                    let op_dir = opdir(&version);
+                    return Ok((java_path, op_dir));
+                }
+                let jdk_name = format!("{java_folder_name}{version}");
                 let op_dir = opdir(&jdk_name);
                 return Ok((java_path, op_dir));
             }
@@ -449,7 +453,9 @@ fn get_java_version_from_exec(java_path: &PathBuf) -> Result<String, JdkError> {
     let Some(line) = lines.next() else {
         return Err(JdkError::JavaVersionNoLine);
     };
-    Ok(line.replace('\"', "").replace(' ', "_"))
+    Ok(line
+        .replace(['\"', ' ', '.', '-', '_'], "")
+        .replace("version", ""))
 }
 
 fn opdir(jdk_name: &str) -> PathBuf {
