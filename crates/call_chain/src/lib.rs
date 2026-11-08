@@ -1393,8 +1393,8 @@ fn cc_expr_ident(
                     range: ast_identifier.range,
                 });
             } else {
-                let val = match ast_identifier.value.to_str() {
-                    "this" => CallItem::This {
+                let val = match ast_identifier.value.as_bytes() {
+                    b"this" => CallItem::This {
                         range: ast_identifier.range,
                     },
                     _ => CallItem::ClassOrVariable {

@@ -188,13 +188,7 @@ fn parse_import(tokens: &[PositionToken], pos: usize) -> Result<(AstImport, usiz
                 (true, true) => AstImportUnit::StaticPrefix(ident),
                 (true, false) => match ident.value.rsplit_once_byte(b'.') {
                     Some((class, method)) => {
-                        if method
-                            .to_str()
-                            .chars()
-                            .next()
-                            .unwrap_or_default()
-                            .is_lowercase()
-                        {
+                        if method.is_first_char_ascii_lower_case() {
                             let class_len = class.len();
                             AstImportUnit::StaticClassMethod(
                                 AstIdentifier {

@@ -2,15 +2,16 @@ use core::fmt::{self, Debug};
 use std::{cmp, fmt::Write, mem, path::Path};
 
 pub fn capitalize_first(s: &NuVec) -> NuVec {
-    let mut chars = s.to_str().chars();
-    match chars.next() {
-        None => NuVec::default(),
-        Some(first) => {
-            let upper: String = first.to_uppercase().collect();
-            let mut b = NuVecBuilder::new();
-            b.pusha(upper.as_bytes());
-            b.pusha(chars.as_str().as_bytes());
-            b.finish()
+    let by = s.as_bytes();
+    match (by.first(), by.get(1..)) {
+        (None, None) => NuVec::default(),
+        (None, Some(_)) => NuVec::default(),
+        (Some(f), None) => NuVec::new(&[f.to_ascii_uppercase()]),
+        (Some(a), Some(b)) => {
+            let mut build = NuVecBuilder::new();
+            build.push(a.to_ascii_uppercase());
+            build.pusha(b);
+            build.finish()
         }
     }
 }
@@ -304,7 +305,7 @@ impl Debug for NuVec {
         //         write!(f, "NuVec::Heap(")?;
         //     }
         // };
-        write!(f, "\"{}\"", self.to_str())
+        write!(f, "\"{}\"", self)
         // write!(f, ")")
     }
 }
@@ -600,6 +601,13 @@ impl NuVec {
 
         out.pusha(rest);
         out.finish()
+    }
+
+    pub fn is_first_char_ascii_lower_case(&self) -> bool {
+        let Some(f) = self.as_bytes().first() else {
+            return false;
+        };
+        f.is_ascii_lowercase()
     }
 }
 

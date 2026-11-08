@@ -235,7 +235,7 @@ pub fn load_class_files(
             .trim_start_matches(root_prefix)
             .trim_start_matches(b"/")
             .trim_end_matches(b"module-info.class");
-        if let Ok(content) = std::fs::read(p.to_str()).map_err(LoaderError::IO) {
+        if let Ok(content) = std::fs::read(p).map_err(LoaderError::IO) {
             match load_module(&content) {
                 Ok(c) => {
                     rules.push((prefix, c));

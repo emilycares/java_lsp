@@ -342,29 +342,26 @@ impl Token {
 impl fmt::Display for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Identifier(s) => {
+            Self::Identifier(s) | Self::Number(s) => {
                 write!(f, "{s}")
             }
-            Self::Number(s) => {
-                write!(f, "{}", s.to_str())
-            }
             Self::StringLiteral(s) => {
-                write!(f, "\"{}\"", s.to_str())
+                write!(f, "\"{s}\"")
             }
             Self::StringLiteralMulti(s) => {
-                write!(f, "\"\"\"{}\"\"\"", s.to_str())
+                write!(f, "\"\"\"{s}\"\"\"")
             }
             Self::CharLiteral(s) => {
-                write!(f, "'{}'", s.to_str())
+                write!(f, "'{s}'")
             }
             Self::LineComment(c) => {
-                write!(f, "// {}", c.to_str())
+                write!(f, "// {c}")
             }
             Self::BlockComment(c, _) => {
-                write!(f, "/*{}*/", c.to_str())
+                write!(f, "/*{c}*/")
             }
-            Self::HexLiteral(num) => write!(f, "0x{}", num.to_str()),
-            Self::BinaryLiteral(num) => write!(f, "0b{}", num.to_str()),
+            Self::HexLiteral(num) => write!(f, "0x{num}"),
+            Self::BinaryLiteral(num) => write!(f, "0b{num}"),
             Self::LeftParen => write!(f, "("),
             Self::RightParen => write!(f, ")"),
             Self::Plus => write!(f, "+"),
@@ -490,25 +487,25 @@ impl fmt::Debug for Token {
                 write!(f, "Identifier(\"{s}\")")
             }
             Self::Number(s) => {
-                write!(f, "Number({})", s.to_str())
+                write!(f, "Number({s})")
             }
             Self::StringLiteral(s) => {
-                write!(f, "String(\"{}\")", s.to_str())
+                write!(f, "String(\"{s}\")")
             }
             Self::StringLiteralMulti(s) => {
-                write!(f, "\"\"\"{}\"\"\"", s.to_str())
+                write!(f, "\"\"\"{s}\"\"\"")
             }
             Self::CharLiteral(s) => {
-                write!(f, "Char('{}')", s.to_str())
+                write!(f, "Char('{s}')")
             }
             Self::LineComment(c) => {
-                write!(f, "// {}", c.to_str())
+                write!(f, "// {c}")
             }
             Self::BlockComment(c, _) => {
-                write!(f, "/*{}*/", c.to_str())
+                write!(f, "/*{c}*/")
             }
-            Self::HexLiteral(num) => write!(f, "Hex(0x{})", num.to_str()),
-            Self::BinaryLiteral(num) => write!(f, "Binary(0b{})", num.to_str()),
+            Self::HexLiteral(num) => write!(f, "Hex(0x{num})"),
+            Self::BinaryLiteral(num) => write!(f, "Binary(0b{num})"),
             Self::LeftParen => write!(f, "("),
             Self::RightParen => write!(f, ")"),
             Self::Plus => write!(f, "+"),
@@ -3356,14 +3353,14 @@ pub mod tests {
     }
     #[test]
     fn escaped_others() {
-        let content = br#" 
-            '\b' + 
-            '\t' + 
-            '\n' + 
-            '\f' + 
-            '\r' + 
+        let content = br#"
+            '\b' +
+            '\t' +
+            '\n' +
+            '\f' +
+            '\r' +
             '\"' +
-            '\\' + 
+            '\\' +
          "#;
         let tokens = lexer::lex(content).expect("Test");
         let expected = expect![[r#"
