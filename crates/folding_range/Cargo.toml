@@ -3,7 +3,6 @@ name = "folding_range"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 documentation.workspace = true
 readme.workspace = true

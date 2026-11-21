@@ -405,10 +405,14 @@ pub fn resolve_call_chain(
     }];
     let (methods, fields) = get_methods_and_fields(class, imports, class_map);
     let mut cc = call_chain.iter().peekable();
-    while let Some(item) = cc.next() {
+    for index in 0..call_chain.len() {
+        let Some(item) = call_chain.get(index) else {
+            break;
+        };
         let op = if cc.peek().is_some() {
             call_chain_op(
-                item, &ops, lo_va, imports, &methods, &fields, class, class_map, true, false,
+                item, call_chain, index, &ops, lo_va, imports, &methods, &fields, class, class_map,
+                true, false,
             )?
         } else {
             call_chain_op_self(
@@ -438,9 +442,13 @@ pub fn resolve_call_chain_value(
         jtype: JType::Class(class.class_path.clone()),
     }];
     let (methods, fields) = get_methods_and_fields(class, imports, class_map);
-    for item in call_chain {
+    for index in 0..call_chain.len() {
+        let Some(item) = call_chain.get(index) else {
+            break;
+        };
         let op = call_chain_op(
-            item, &ops, lo_va, imports, &methods, &fields, class, class_map, false, true,
+            item, call_chain, index, &ops, lo_va, imports, &methods, &fields, class, class_map,
+            false, true,
         )?;
         ops.push(op);
     }
@@ -466,14 +474,17 @@ pub fn resolve_call_chain_to_point(
     }];
     let (methods, fields) = get_methods_and_fields(class, imports, class_map);
 
-    let mut cc = call_chain.iter().peekable();
-    while let Some(item) = cc.next() {
+    for index in 0..call_chain.len() {
+        let Some(item) = call_chain.get(index) else {
+            break;
+        };
         if item.get_range().is_after_range(point) {
             break;
         }
-        let op = if cc.peek().is_some() {
+        let op = if call_chain.get(index.saturating_add(1)).is_some() {
             call_chain_op(
-                item, &ops, lo_va, imports, &methods, &fields, class, class_map, true, false,
+                item, call_chain, index, &ops, lo_va, imports, &methods, &fields, class, class_map,
+                true, false,
             )
         } else {
             call_chain_op_self(
@@ -494,6 +505,8 @@ pub fn resolve_call_chain_to_point(
 #[allow(clippy::too_many_arguments)]
 fn call_chain_op(
     item: &CallItem,
+    call_chain: &[CallItem],
+    index: usize,
     ops: &[ResolveState],
     lo_va: &[LocalVariable],
     imports: &[ImportUnit],
@@ -582,7 +595,38 @@ fn call_chain_op(
             class: class.clone(),
             jtype: JType::Class(class.class_path.clone()),
         }),
-        CallItem::Class { name, range: _ } => resolve(name, imports, class_map),
+        CallItem::Class { name, range: _ } => {
+            if let Ok(o) = resolve(name, imports, class_map) {
+                return Ok(o);
+            }
+
+            // Look forward for explicit classpath
+            // java.util.List<Integer>
+            let mut class_path = NuVecBuilder::new();
+            class_path.pusha(name.as_bytes());
+            class_path.push(b'.');
+
+            for i in index.saturating_add(1)..call_chain.len() {
+                match call_chain.get(i) {
+                    Some(
+                        CallItem::Class { name, range: _ }
+                        | CallItem::ClassOrVariable { name, range: _ }
+                        | CallItem::ClassGeneric {
+                            name,
+                            range: _,
+                            args: _,
+                        },
+                    ) => {
+                        class_path.pusha(name.as_bytes());
+                        class_path.push(b'.');
+                    }
+                    Some(_) | None => break,
+                }
+            }
+            let cp = class_path.finish();
+            let cp = cp.trim_end_matches(b".");
+            resolve_classpath(&cp, class_map, &[])
+        }
         CallItem::ClassGeneric {
             name,
             range: _,

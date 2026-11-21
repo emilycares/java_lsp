@@ -486,6 +486,7 @@ public class Test extends ParGreet {
         "#]];
         expected.assert_debug_eq(&out);
     }
+
     #[test]
     fn definition_same_class_method() {
         let cont = "
@@ -578,6 +579,212 @@ public class Test {
         "#]];
         expected.assert_debug_eq(&out);
     }
+
+    #[test]
+    fn resolve_full_class_path_return() {
+        let cont = "
+package ch.emilycares;
+public class Test {
+    public java.util.Map<Integer, Integer> hello() { }
+}
+        ";
+        let point = AstPoint::new(3, 22);
+        #[cfg(not(windows))]
+        let file = "/Test.java";
+        #[cfg(windows)]
+        let file = "Test.java";
+        let document = Document::setup(cont, PathBuf::from_str(file).unwrap()).unwrap();
+        let document_uri = Uri::from_str("file:///Test.java").unwrap();
+        let class = parser::java::load_java_tree(
+            &document.ast,
+            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+        );
+        let imports = imports::imports(&document.ast);
+        let vars = variables::get_vars(
+            &document.ast,
+            &VariableContext {
+                point: Some(point),
+                imports: &imports,
+                class: &class,
+                class_map: get_class_map(),
+            },
+        )
+        .unwrap();
+        let call_chain = call_chain::get_call_chain(&document.ast, &point);
+        let expected = expect![[r#"
+            [
+                Class {
+                    name: "java",
+                    range: AstRange {
+                        start: AstPoint { 3:11 },
+                        end: AstPoint { 3:15 },
+                    },
+                },
+                Class {
+                    name: "util",
+                    range: AstRange {
+                        start: AstPoint { 3:16 },
+                        end: AstPoint { 3:20 },
+                    },
+                },
+                Class {
+                    name: "Map",
+                    range: AstRange {
+                        start: AstPoint { 3:21 },
+                        end: AstPoint { 3:42 },
+                    },
+                },
+            ]
+            "#]];
+        expected.assert_debug_eq(&call_chain);
+        let context = DefinitionContext {
+            document_uri: document_uri.clone(),
+            point: &point,
+            vars: &vars,
+            imports: &imports,
+            class: &class,
+            class_map: get_class_map(),
+            document_map: &Arc::new(RwLock::new(HashMap::new())),
+        };
+        if let Ok(mut dm) = context.document_map.write() {
+            let key = get_document_map_key(&document_uri);
+            dm.insert(key, document);
+        }
+        let out = call_chain_definition(&call_chain, &context);
+        let expected = expect![[r#"
+            Err(
+                Document(
+                    IoNotFound(
+                        Some(
+                            "src(java.util.Map)",
+                        ),
+                    ),
+                ),
+            )
+        "#]];
+        expected.assert_debug_eq(&out);
+    }
+
+    #[test]
+    fn resolve_full_class_path_parameter() {
+        let cont = "
+package ch.emilycares;
+public class Test {
+    public void hello(java.util.Map<Integer, Integer> a) { }
+}
+        ";
+        let point = AstPoint::new(3, 33);
+        #[cfg(not(windows))]
+        let file = "/Test.java";
+        #[cfg(windows)]
+        let file = "Test.java";
+        let document = Document::setup(cont, PathBuf::from_str(file).unwrap()).unwrap();
+        let document_uri = Uri::from_str("file:///Test.java").unwrap();
+        let class = parser::java::load_java_tree(
+            &document.ast,
+            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+        );
+        let imports = imports::imports(&document.ast);
+        let vars = variables::get_vars(
+            &document.ast,
+            &VariableContext {
+                point: Some(point),
+                imports: &imports,
+                class: &class,
+                class_map: get_class_map(),
+            },
+        )
+        .unwrap();
+        let call_chain = call_chain::get_call_chain(&document.ast, &point);
+        let context = DefinitionContext {
+            document_uri: document_uri.clone(),
+            point: &point,
+            vars: &vars,
+            imports: &imports,
+            class: &class,
+            class_map: get_class_map(),
+            document_map: &Arc::new(RwLock::new(HashMap::new())),
+        };
+        if let Ok(mut dm) = context.document_map.write() {
+            let key = get_document_map_key(&document_uri);
+            dm.insert(key, document);
+        }
+        let out = call_chain_definition(&call_chain, &context);
+        let expected = expect![[r#"
+            Err(
+                Document(
+                    IoNotFound(
+                        Some(
+                            "src(java.util.Map)",
+                        ),
+                    ),
+                ),
+            )
+        "#]];
+        expected.assert_debug_eq(&out);
+    }
+
+    #[test]
+    fn resolve_full_class_path_variable() {
+        let cont = "
+package ch.emilycares;
+public class Test {
+    public void hello() {
+        java.util.Map<Integer, Integer> a;
+    }
+}
+        ";
+        let point = AstPoint::new(4, 19);
+        #[cfg(not(windows))]
+        let file = "/Test.java";
+        #[cfg(windows)]
+        let file = "Test.java";
+        let document = Document::setup(cont, PathBuf::from_str(file).unwrap()).unwrap();
+        let document_uri = Uri::from_str("file:///Test.java").unwrap();
+        let class = parser::java::load_java_tree(
+            &document.ast,
+            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+        );
+        let imports = imports::imports(&document.ast);
+        let vars = variables::get_vars(
+            &document.ast,
+            &VariableContext {
+                point: Some(point),
+                imports: &imports,
+                class: &class,
+                class_map: get_class_map(),
+            },
+        )
+        .unwrap();
+        let call_chain = call_chain::get_call_chain(&document.ast, &point);
+        let context = DefinitionContext {
+            document_uri: document_uri.clone(),
+            point: &point,
+            vars: &vars,
+            imports: &imports,
+            class: &class,
+            class_map: get_class_map(),
+            document_map: &Arc::new(RwLock::new(HashMap::new())),
+        };
+        if let Ok(mut dm) = context.document_map.write() {
+            let key = get_document_map_key(&document_uri);
+            dm.insert(key, document);
+        }
+        let out = call_chain_definition(&call_chain, &context);
+        let expected = expect![[r#"
+            Err(
+                Document(
+                    IoNotFound(
+                        Some(
+                            "src(java.util.Map)",
+                        ),
+                    ),
+                ),
+            )
+        "#]];
+        expected.assert_debug_eq(&out);
+    }
+
     fn get_class_map() -> Arc<RwLock<HashMap<NuVec, Class>>> {
         let mut class_map: HashMap<NuVec, Class> = HashMap::new();
         class_map.insert(
@@ -642,6 +849,21 @@ public class Test {
                 source: SourceDestination::Here(NuVec::new_static(b"String")),
                 access: Access::Public,
                 name: NuVec::new_static(b"String"),
+                methods: vec![Method {
+                    access: Access::Public,
+                    name: Some(NuVec::new_static(b"length")),
+                    ret: JType::Int,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.util.Map"),
+            Class {
+                source: SourceDestination::Here(NuVec::new_static(b"src(java.util.Map)")),
+                access: Access::Public,
+                name: NuVec::new_static(b"Map"),
                 methods: vec![Method {
                     access: Access::Public,
                     name: Some(NuVec::new_static(b"length")),

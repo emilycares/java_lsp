@@ -7,7 +7,7 @@ on:
   merge_group:
 
 env:
-  MSRV: "1.91.1"
+  MSRV: "1.100.0"
 
 jobs:
   check:
@@ -38,7 +38,7 @@ jobs:
       RUST_BACKTRACE: 1
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install MSRV toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -49,10 +49,10 @@ jobs:
         with:
           shared-key: "build"
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '25'
 
       - name: Run cargo test
         run: cargo test --workspace
@@ -67,7 +67,7 @@ jobs:
     if: github.repository == 'emilycares/java_lsp'
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Install MSRV toolchain
         uses: dtolnay/rust-toolchain@stable

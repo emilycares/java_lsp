@@ -599,8 +599,7 @@ pub fn validate(call_chain: &[CallItem], point: &AstPoint) -> (usize, Vec<CallIt
                 false
             }
         })
-        .map(|i| i.0)
-        .unwrap_or_default();
+        .map_or_default(|i| i.0);
 
     let relevant = &call_chain[0..cmp::min(item + 1, call_chain.len())];
     (item, relevant.to_vec())
@@ -761,6 +760,9 @@ fn cc_block_variable(
     point: &AstPoint,
     out: &mut Vec<CallItem>,
 ) {
+    if ast_block_variable.jtype.range.is_in_range(point) {
+        cc_jtype(&ast_block_variable.jtype, out);
+    }
     if let Some(ref expression) = ast_block_variable.value {
         cc_expr(expression, point, false, out);
     }
@@ -1352,8 +1354,7 @@ fn get_active_param(expressions: &[AstExpression], point: &AstPoint) -> usize {
         .iter()
         .enumerate()
         .min_by_key(|(_, expression)| dist(*point, expression.get_range()))
-        .map(|i| i.0)
-        .unwrap_or_default()
+        .map_or_default(|i| i.0)
 }
 
 fn dist(point: AstPoint, range: AstRange) -> usize {

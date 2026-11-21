@@ -157,7 +157,7 @@ pub async fn project_deps(
                 let jar = m2::pom_classes_jar(&dep, &pom_mtwo);
                 let deps_bas = deps_base(&dep, &deps_path);
                 let cfc = deps_get_cfc(&deps_bas, &dep);
-                let dep = Arc::new(dep.clone());
+                let dep = Arc::new(dep);
 
                 handles.spawn(async move {
                     reindex(

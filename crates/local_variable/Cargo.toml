@@ -3,7 +3,6 @@ name = "local_variable"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
-homepage.workspace = true
 repository.workspace = true
 documentation.workspace = true
 readme.workspace = true

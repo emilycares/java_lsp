@@ -2,7 +2,6 @@
 version = "0.1.0"
 edition = "2024"
 authors = ["emilycares"]
-homepage = "https://github.com/emilycares/java_lsp"
 repository = "https://github.com/emilycares/java_lsp"
 documentation = "https://github.com/emilycares/java_lsp"
 readme = "README.md"
@@ -107,7 +106,6 @@ document = { path = "crates/document"}
 tyres = { path = "crates/tyres"}
 position = { path = "crates/position"}
 imports = { path = "crates/imports"}
-java_lsp = { path = "crates/java_lsp"}
 zip_util = { path = "crates/zip_util"}
 get_class = { path = "crates/get_class"}
 loader = { path = "crates/loader"}

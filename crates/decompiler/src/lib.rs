@@ -3,7 +3,6 @@
 #![deny(clippy::arithmetic_side_effects)]
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::too_many_lines)]
-use std::collections::HashSet;
 use std::fmt::Write;
 
 use ast::types::{
@@ -11,8 +10,8 @@ use ast::types::{
     AstBaseExpression, AstBlock, AstBlockEntry, AstBoolean, AstClass, AstClassBlock,
     AstClassMethod, AstClassVariable, AstDouble, AstEnumeration, AstEnumerationVariant,
     AstExpression, AstExpressionIdentifier, AstExpressionKind, AstExpressionOperator,
-    AstExpressionOrAnnotated, AstExtends, AstFile, AstIdentifier, AstImport, AstImportUnit, AstInt,
-    AstInterface, AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault, AstJType,
+    AstExpressionOrAnnotated, AstExtends, AstFile, AstIdentifier, AstInt, AstInterface,
+    AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault, AstJType,
     AstJTypeExpression, AstJTypeKind, AstLineComment, AstMethodHeader, AstMethodParameter,
     AstMethodParameterFlags, AstMethodParameters, AstPackage, AstPoint, AstRange, AstRecord,
     AstRecordEntries, AstRecordEntry, AstSuperClass, AstThing, AstThingAttributes,
@@ -78,15 +77,7 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
 
     let (implements, pos) = parse_interfaces(data, pos, &const_pool)?;
     let (fields, enum_variants, pos) = parse_fields(data, pos, &const_pool)?;
-    let mut used_classes = HashSet::new();
-    let (methods, pos) = parse_methods(
-        data,
-        pos,
-        &const_pool,
-        is_interface,
-        &mut used_classes,
-        &class_name,
-    )?;
+    let (methods, pos) = parse_methods(data, pos, &const_pool, is_interface, &class_name)?;
     let (attributes, _) = parse_attributes(data, pos)?;
 
     let mut annotated = Vec::new();
@@ -139,10 +130,6 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
                 }
                 superclass.push(AstSuperClass::JType(e));
             }
-        } else if attribute_name == "Code" {
-            let info = a.lookup(data)?;
-            let (out, _) = parse_code_attribute(info, 0, a.start, a.end)?;
-            parse_used_classes(&const_pool, data, &out, &mut used_classes)?;
         } else if attribute_name == "Deprecated" {
             deprecated = true;
         } else if attribute_name == "Record" {
@@ -168,10 +155,6 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
         });
     }
 
-    for f in &fields {
-        jtype_class_names(f.jtype.clone(), &mut used_classes);
-    }
-
     let mut file = AstFile { top: Vec::new() };
     let package = class_path
         .trim_end_matches(class_name.as_bytes())
@@ -180,14 +163,6 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
         range: RANGE,
         annotated: Vec::new(),
         name: ntoident(package),
-    }));
-    let mut imports: Vec<&NuVec> = used_classes.iter().filter(|i| **i != class_path).collect();
-    imports.sort();
-    file.top.extend(imports.into_iter().map(|i| {
-        AstTopLevel::Import(AstImport {
-            range: RANGE,
-            unit: AstImportUnit::Class(ntoident(i.clone())),
-        })
     }));
 
     let mut availability = AstAvailability::empty();
@@ -378,7 +353,7 @@ fn parse_method(
     descriptor: u16,
     attributes: Vec<Attribute>,
     class_name: &NuVec,
-) -> Result<(AstClassMethod, Option<CodeAttribute>), DecompilerError> {
+) -> Result<AstClassMethod, DecompilerError> {
     let lname = lookup_string(const_pool, name)?;
     let lname = match lname.as_bytes() {
         b"<init>" => class_name.clone(),
@@ -408,8 +383,6 @@ fn parse_method(
         block: None,
     };
 
-    let mut code_attribute = None;
-
     let mut parameter_names = Vec::new();
     let mut deprecated = false;
     let mut signature_index = None;
@@ -434,7 +407,7 @@ fn parse_method(
             deprecated = true;
         } else if attribute_name == "Code" {
             let info = attribute.lookup(data)?;
-            let (ca, _) = parse_code_attribute(info, 0, attribute.start, attribute.end)?;
+            let (ca, _) = parse_code_attribute(info, 0)?;
             let mut entries = Vec::new();
             for c in &ca.instructions {
                 let content = debug_instruction(c, const_pool)?;
@@ -443,7 +416,6 @@ fn parse_method(
                     content,
                 }));
             }
-            code_attribute = Some(ca);
             out.block = Some(AstBlock {
                 range: RANGE,
                 entries,
@@ -591,7 +563,7 @@ fn parse_method(
         });
     }
 
-    Ok((out, code_attribute))
+    Ok(out)
 }
 
 fn debug_instruction(c: &Instruction, const_pool: &ConstPool) -> Result<NuVec, DecompilerError> {
@@ -659,6 +631,55 @@ fn debug_instruction(c: &Instruction, const_pool: &ConstPool) -> Result<NuVec, D
                 write!(b, "{:?}", lookup).map_err(|_| DecompilerError::DebugInstruction)?;
             }
             b.push(b')');
+        }
+        Instruction::Checkcast(index) => {
+            let lookup = const_pool.get(index)?;
+            b.pusha(b"Checkcast(");
+            if let ConstEntry::Class { name } = lookup {
+                let name = lookup_string(const_pool, *name)?;
+                write!(b, "{:?}", name).map_err(|_| DecompilerError::DebugInstruction)?;
+            } else {
+                write!(b, "{:?}", lookup).map_err(|_| DecompilerError::DebugInstruction)?;
+            }
+            b.push(b')');
+        }
+        Instruction::Newarray(index) => {
+            let jtype = match index {
+                4 => AstJTypeKind::Boolean,
+                5 => AstJTypeKind::Char,
+                6 => AstJTypeKind::Float,
+                7 => AstJTypeKind::Double,
+                8 => AstJTypeKind::Byte,
+                9 => AstJTypeKind::Short,
+                10 => AstJTypeKind::Int,
+                11 => AstJTypeKind::Long,
+                _ => AstJTypeKind::Void,
+            };
+            b.pusha(b"Newarray(");
+            write!(b, "{:?}", jtype).map_err(|_| DecompilerError::DebugInstruction)?;
+            b.push(b')');
+        }
+        Instruction::Anewarray(index) => {
+            b.pusha(b"Anewarray(");
+            let lookup = const_pool.get(index)?;
+            if let ConstEntry::Class { name } = lookup {
+                let name = lookup_string(const_pool, *name)?;
+                write!(b, "{:?}", name).map_err(|_| DecompilerError::DebugInstruction)?;
+            } else {
+                write!(b, "{:?}", lookup).map_err(|_| DecompilerError::DebugInstruction)?;
+            }
+            b.push(b')');
+        }
+        Instruction::Multianewarray { index, dimensions } => {
+            b.pusha(b"Anewarray(");
+            let lookup = const_pool.get(index)?;
+            if let ConstEntry::Class { name } = lookup {
+                let name = lookup_string(const_pool, *name)?;
+                write!(b, "{:?}", name).map_err(|_| DecompilerError::DebugInstruction)?;
+            } else {
+                write!(b, "{:?}", lookup).map_err(|_| DecompilerError::DebugInstruction)?;
+            }
+            write!(b, ", {})", dimensions).map_err(|_| DecompilerError::DebugInstruction)?;
         }
         _ => {
             write!(b, "{c:?}").map_err(|_| DecompilerError::DebugInstruction)?;
@@ -1560,22 +1581,12 @@ fn assert_char(content: &[u8], pos: usize, p: u8) -> Result<usize, DecompilerErr
 
 #[derive(Debug)]
 struct CodeAttribute {
-    start: usize,
-    end: usize,
-    pub attributes: Vec<Attribute>,
     pub instructions: Vec<Instruction>,
-}
-impl CodeAttribute {
-    pub fn lookup<'a>(&'a self, data: &'a [u8]) -> Result<&'a [u8], DecompilerError> {
-        data.get(self.start..self.end).ok_or(DecompilerError::EOF)
-    }
 }
 
 fn parse_code_attribute(
     data: &[u8],
     pos: usize,
-    start: usize,
-    end: usize,
 ) -> Result<(CodeAttribute, usize), DecompilerError> {
     let (_max_stack, pos) = get_u16(data, pos)?;
     let (_max_locals, pos) = get_u16(data, pos)?;
@@ -1604,25 +1615,9 @@ fn parse_code_attribute(
     let exception_table = (exception_table_length as usize).saturating_mul(8);
     let pos = pos.saturating_add(exception_table);
 
-    let (attributes, pos) = parse_attributes(data, pos)?;
-    // let mut line_number_table = Vec::new();
-    // for attribute in &attributes {
-    //     let attribute_name = lookup_string(c, attribute.name)?;
-    //     if attribute_name == "LineNumberTable" {
-    //         let info = attribute.lookup(data)?;
-    //         line_number_table = parse_line_number_table(info)?;
-    //     }
-    // }
+    let (_, pos) = parse_attributes(data, pos)?;
 
-    Ok((
-        CodeAttribute {
-            start,
-            end,
-            attributes,
-            instructions,
-        },
-        pos,
-    ))
+    Ok((CodeAttribute { instructions }, pos))
 }
 
 #[derive(Debug)]
@@ -2179,82 +2174,6 @@ fn lookupswitch_parser(data: &[u8], pos: usize) -> Result<(Instruction, usize), 
         pos = ipos;
     }
     Ok((Instruction::Lookupswitch { default, pairs }, pos))
-}
-
-/// Returns list of descriptors
-fn parse_local_variable_table_attribute(
-    data: &[u8],
-    pos: usize,
-) -> Result<(Vec<u16>, usize), DecompilerError> {
-    let (table_length, pos) = get_u16(data, pos)?;
-    let mut out = Vec::with_capacity(table_length as usize);
-    let mut pos = pos;
-
-    for _ in 0..table_length {
-        pos = pos.saturating_add(3_usize.saturating_mul(U16_LEN));
-        let (descriptor_index, npos) = get_u16(data, pos)?;
-        pos = npos;
-        out.push(descriptor_index);
-        // skip u16
-        pos = pos.saturating_add(U16_LEN);
-    }
-
-    Ok((out, pos))
-}
-
-fn parse_used_classes(
-    c: &ConstPool,
-    data: &[u8],
-    code_attribute: &CodeAttribute,
-    used_classes: &mut HashSet<NuVec>,
-) -> Result<(), DecompilerError> {
-    let info = code_attribute.lookup(data)?;
-
-    for attribute in &code_attribute.attributes {
-        let attribute_name = lookup_string(c, attribute.name)?;
-        if attribute_name == "LocalVariableTable" {
-            let info = attribute.lookup(info)?;
-            let (descriptors, _) = parse_local_variable_table_attribute(info, 0)?;
-            for f in descriptors {
-                let field_desc = lookup_string(c, f)?;
-                let (field_desc, _) = parse_field_type(field_desc.as_bytes(), 0)?;
-                jtype_class_names(field_desc, used_classes);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn jtype_class_names(i: AstJType, used_classes: &mut HashSet<NuVec>) {
-    match i.value {
-        AstJTypeKind::WildcardImplements(ast_jtype)
-        | AstJTypeKind::WildcardExtends(ast_jtype)
-        | AstJTypeKind::WildcardSuper(ast_jtype)
-        | AstJTypeKind::Array(ast_jtype) => jtype_class_names(*ast_jtype, used_classes),
-        AstJTypeKind::Class(ast_identifier)
-        | AstJTypeKind::ClassOrPackage(ast_identifier)
-        | AstJTypeKind::Generic(ast_identifier, _) => {
-            used_classes.insert(ast_identifier.value);
-        }
-        AstJTypeKind::Access { base, inner } => {
-            jtype_class_names(*base, used_classes);
-            jtype_class_names(*inner, used_classes);
-        }
-        _ => (),
-    }
-    // match i {
-    //     JType::Class(class) => {
-    //         used_classes.push(class);
-    //     }
-    //     JType::Array(jtype) => jtype_class_names(*jtype, used_classes),
-    //     JType::Generic(class, jtypes) => {
-    //         for j in jtypes {
-    //             jtype_class_names(j, used_classes);
-    //         }
-    //         used_classes.push(class);
-    //     }
-    //     _ => (),
-    // }
 }
 
 #[derive(Debug)]
@@ -2859,7 +2778,6 @@ fn parse_methods(
     pos: usize,
     c: &ConstPool,
     is_interface: bool,
-    used_classes: &mut HashSet<NuVec>,
     class_name: &NuVec,
 ) -> Result<(Vec<AstClassMethod>, usize), DecompilerError> {
     let (size, pos) = get_u16(data, pos)?;
@@ -2872,7 +2790,7 @@ fn parse_methods(
         let (descriptor, ipos) = get_u16(data, ipos)?;
         let (attributes, ipos) = parse_attributes(data, ipos)?;
 
-        let (m, code) = parse_method(
+        let m = parse_method(
             c,
             data,
             access_flags,
@@ -2881,10 +2799,6 @@ fn parse_methods(
             attributes,
             class_name,
         )?;
-        if let Some(code_attribute) = code {
-            parse_used_classes(c, data, &code_attribute, used_classes)?;
-        }
-        jtype_class_names(m.header.jtype.clone(), used_classes);
 
         out.push(m);
         pos = ipos;
@@ -3394,8 +3308,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.net.Socket;
-            import java.lang.String;
             public interface Constants {
                 public static final java.lang.String CONSTANT_A = "A";
                 public static final java.lang.String CONSTANT_B = "B";
@@ -3416,10 +3328,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package a.test;
-            import java.util.Map;
-            import java.util.List;
-            import java.lang.String;
-            import java.util.logging.Logger;
             public class Types {
                 java.util.logging.Logger LOG;
                 boolean IS_ACTIVE;
@@ -3539,7 +3447,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.util.stream.Stream;
             public interface SuperInterface<E> extends java.util.Collection, java.util.List {
                 default public java.util.stream.Stream<E> stream() {
                     // Aload0
@@ -3562,8 +3469,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.util.HashMap;
-            import java.util.HashSet;
             public class LocalVariableTable {
                 private java.util.HashSet<java.lang.String> a;
                 public void LocalVariableTable() {
@@ -3612,7 +3517,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.lang.String;
             public final enum Variants {
                 A,
                 B,
@@ -3622,14 +3526,14 @@ mod tests {
                 public static ch.emilycares.Variants[] values() {
                     // Getstatic(FieldRef(class: ch/emilycares/Variants, name_and_type: (name: "$VALUES", descriptor: "[Lch/emilycares/Variants;")))
                     // Invokevirtual(MethodRef(class: [Lch/emilycares/Variants;, name_and_type: (name: "clone", descriptor: "()Ljava/lang/Object;")))
-                    // Checkcast(18)
+                    // Checkcast("[Lch/emilycares/Variants;")
                     // Areturn
                 }
                 public static ch.emilycares.Variants valueOf(java.lang.String name) {
                     // Ldc(Class "ch/emilycares/Variants")
                     // Aload0
                     // Invokestatic(MethodRef(class: java/lang/Enum, name_and_type: (name: "valueOf", descriptor: "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;")))
-                    // Checkcast(1)
+                    // Checkcast("ch/emilycares/Variants")
                     // Areturn
                 }
                 private void Variants(java.lang.String $enum$name) {
@@ -3649,7 +3553,7 @@ mod tests {
                 }
                 private static ch.emilycares.Variants[] $values() {
                     // Iconst3
-                    // Anewarray(1)
+                    // Anewarray("ch/emilycares/Variants")
                     // Dup
                     // Iconst0
                     // Getstatic(FieldRef(class: ch/emilycares/Variants, name_and_type: (name: "A", descriptor: "Lch/emilycares/Variants;")))

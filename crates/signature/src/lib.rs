@@ -223,7 +223,7 @@ fn method_to_signature_information(method: &Method, class_name: &NuVec) -> Signa
                 documentation: None,
             });
         } else {
-            let ty = jtype.clone();
+            let ty = jtype;
             label.push_str(&ty);
             parameters.push(ParameterInformation {
                 label: ParameterLabel::Simple(ty),

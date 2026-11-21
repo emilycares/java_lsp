@@ -34,10 +34,7 @@ audit:
   cd ./editor/vscode/client && npm audit fix
   cd ./editor/vscode/client && npm audit
 
-cleanup:
-  cargo-machete --with-metadata || true
-
-precommit: fmt check test clippy doc dev cleanup nix check-jdk 
+precommit: fmt check test clippy doc dev nix check-jdk 
 
 p: precommit
 
