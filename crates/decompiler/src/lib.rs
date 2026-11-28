@@ -88,8 +88,11 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
 
     if super_class != 0 {
         let c = lookup_class_name(&const_pool, super_class)?;
-        if c != "Object" && c != "java.lang.Object" {
-            superclass.push(AstSuperClass::Name(ntoident(c)));
+        match c.as_bytes() {
+            b"Object" | b"java.lang.Object" => {}
+            _ => {
+                superclass.push(AstSuperClass::Name(ntoident(c)));
+            }
         }
     }
 
@@ -101,49 +104,57 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
             continue;
         }
         let attribute_name = lookup_string(&const_pool, a.name)?;
+        let attribute_name = attribute_name.as_bytes();
 
-        if attribute_name == "Signature" {
-            let info = a.lookup(data)?;
-            let (sig, _) = get_u16(info, 0)?;
-            let sig = lookup_string(&const_pool, sig)?;
-            let (sig, _) = parse_class_signature_info(&sig)?;
-            if !sig.args.is_empty() {
-                let mut parameters = Vec::with_capacity(sig.args.len());
-                for p in sig.args {
-                    parameters.push(AstTypeParameter {
+        match attribute_name {
+            b"Signature" => {
+                let info = a.lookup(data)?;
+                let (sig, _) = get_u16(info, 0)?;
+                let sig = lookup_string(&const_pool, sig)?;
+                let (sig, _) = parse_class_signature_info(&sig)?;
+                if !sig.args.is_empty() {
+                    let mut parameters = Vec::with_capacity(sig.args.len());
+                    for p in sig.args {
+                        parameters.push(AstTypeParameter {
+                            range: RANGE,
+                            annotated: Vec::new(),
+                            name: ntoident(p),
+                            supperclass: None,
+                        });
+                    }
+                    type_parameters = Some(AstTypeParameters {
                         range: RANGE,
-                        annotated: Vec::new(),
-                        name: ntoident(p),
-                        supperclass: None,
+                        parameters,
                     });
                 }
-                type_parameters = Some(AstTypeParameters {
-                    range: RANGE,
-                    parameters,
-                });
-            }
-            for e in sig.extends {
-                if let AstJTypeKind::Class(AstIdentifier { ref value, .. }) = e.value
-                    && (value == "Object" || value == "java.lang.Object")
-                {
-                    continue;
+                for e in sig.extends {
+                    if let AstJTypeKind::Class(AstIdentifier { ref value, .. }) = e.value {
+                        match value.as_bytes() {
+                            b"Object" | b"java.lang.Object" => {}
+                            _ => {
+                                superclass.push(AstSuperClass::JType(e));
+                            }
+                        }
+                    }
                 }
-                superclass.push(AstSuperClass::JType(e));
             }
-        } else if attribute_name == "Deprecated" {
-            deprecated = true;
-        } else if attribute_name == "Record" {
-            let info = a.lookup(data)?;
-            record_entries = Some(parse_record_attribute(info, 0, &const_pool)?.0);
-        } else if attribute_name == "PermittedSubclasses" {
-            let info = a.lookup(data)?;
-            permits = parse_permitted_subclasses_attribute(info, 0, &const_pool)?.0;
-        } else if attribute_name == "RuntimeVisibleAnnotations"
-            || attribute_name == "RuntimeInvisibleAnnotations"
-        {
-            let info = a.lookup(data)?;
-            parse_runtime_visible_annotations(info, 0, &const_pool, &mut annotated)?;
-            is_annotated = true;
+            b"Deprecated" => {
+                deprecated = true;
+            }
+            b"Record" => {
+                let info = a.lookup(data)?;
+                record_entries = Some(parse_record_attribute(info, 0, &const_pool)?.0);
+            }
+            b"PermittedSubclasses" => {
+                let info = a.lookup(data)?;
+                permits = parse_permitted_subclasses_attribute(info, 0, &const_pool)?.0;
+            }
+            b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
+                let info = a.lookup(data)?;
+                parse_runtime_visible_annotations(info, 0, &const_pool, &mut annotated)?;
+                is_annotated = true;
+            }
+            _ => {}
         }
     }
 
@@ -191,6 +202,7 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
             variables: fields,
             constructors: Vec::new(),
             static_blocks: Vec::new(),
+            blocks: Vec::new(),
             inner: Vec::new(),
         };
         let thing = AstTopLevel::Thing(Box::new(AstThing::Enumeration(enu)));
@@ -397,35 +409,43 @@ fn parse_method(
 
     for (index, attribute) in attributes.iter().enumerate() {
         let attribute_name = lookup_string(const_pool, attribute.name)?;
-        if attribute_name == "Signature" {
-            signature_index = Some(index);
-        } else if attribute_name == "MethodParameters" {
-            method_parameter_index = Some(index);
-        } else if attribute_name == "Exceptions" {
-            exception_index = Some(index);
-        } else if attribute_name == "Deprecated" {
-            deprecated = true;
-        } else if attribute_name == "Code" {
-            let info = attribute.lookup(data)?;
-            let (ca, _) = parse_code_attribute(info, 0)?;
-            let mut entries = Vec::new();
-            for c in &ca.instructions {
-                let content = debug_instruction(c, const_pool)?;
-                entries.push(AstBlockEntry::LineComment(AstLineComment {
-                    range: RANGE,
-                    content,
-                }));
+        let attribute_name = attribute_name.as_bytes();
+        match attribute_name {
+            b"Signature" => {
+                signature_index = Some(index);
             }
-            out.block = Some(AstBlock {
-                range: RANGE,
-                entries,
-            });
-        } else if attribute_name == "RuntimeVisibleAnnotations"
-            || attribute_name == "RuntimeInvisibleAnnotations"
-        {
-            let info = attribute.lookup(data)?;
-            parse_runtime_visible_annotations(info, 0, const_pool, &mut out.header.annotated)?;
-            is_annotated = true;
+            b"MethodParameters" => {
+                method_parameter_index = Some(index);
+            }
+            b"Exceptions" => {
+                exception_index = Some(index);
+            }
+            b"Deprecated" => {
+                deprecated = true;
+            }
+            b"Code" => {
+                let info = attribute.lookup(data)?;
+                let (ca, _) = parse_code_attribute(info, 0)?;
+
+                let mut entries = Vec::new();
+                for c in &ca.instructions {
+                    let content = debug_instruction(c, const_pool)?;
+                    entries.push(AstBlockEntry::LineComment(AstLineComment {
+                        range: RANGE,
+                        content,
+                    }));
+                }
+                out.block = Some(AstBlock {
+                    range: RANGE,
+                    entries,
+                });
+            }
+            b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
+                let info = attribute.lookup(data)?;
+                parse_runtime_visible_annotations(info, 0, const_pool, &mut out.header.annotated)?;
+                is_annotated = true;
+            }
+            _ => {}
         }
     }
     let no_parameter_names_and_signature =
@@ -1373,19 +1393,22 @@ fn parse_record_attribute_inner(
             continue;
         }
         let attribute_name = lookup_string(c, a.name)?;
-        if attribute_name == "Signature" {
-            let info = a.lookup(data)?;
-            let (sig, _) = get_u16(info, 0)?;
-            let sig = lookup_string(c, sig)?;
-            let (sig, _) = parse_class_signature_info(&sig)?;
-            if let Some(first) = sig.extends.first() {
-                jtype = first.clone();
+        let attribute_name = attribute_name.as_bytes();
+        match attribute_name {
+            b"Signature" => {
+                let info = a.lookup(data)?;
+                let (sig, _) = get_u16(info, 0)?;
+                let sig = lookup_string(c, sig)?;
+                let (sig, _) = parse_class_signature_info(&sig)?;
+                if let Some(first) = sig.extends.first() {
+                    jtype = first.clone();
+                }
             }
-        } else if attribute_name == "RuntimeVisibleAnnotations"
-            || attribute_name == "RuntimeInvisibleAnnotations"
-        {
-            let info = a.lookup(data)?;
-            parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
+            b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
+                let info = a.lookup(data)?;
+                parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
+            }
+            _ => {}
         }
     }
 
@@ -1429,7 +1452,7 @@ struct MethodParametersAttribute {
     name_index: u16,
 }
 #[derive(Debug)]
-pub struct ClassSignature {
+struct ClassSignature {
     // Generics defined on class level
     pub args: Vec<NuVec>,
     pub extends: Vec<AstJType>,
@@ -1646,7 +1669,7 @@ fn parse_line_number_table(info: &[u8]) -> Result<Vec<LineNumber>, DecompilerErr
 }
 
 #[derive(Debug, Eq, PartialEq)]
-pub enum Instruction {
+enum Instruction {
     Aaload,
     Aastore,
     Aconstnull,
@@ -2540,24 +2563,29 @@ fn parse_fields(
                     continue;
                 }
                 let attribute_name = lookup_string(c, a.name)?;
-                if attribute_name == "ConstantValue" {
-                    constant_value_attribute = Some(a);
-                } else if attribute_name == "Deprecated" {
-                    deprecated = true;
-                } else if attribute_name == "Signature" {
-                    let info = a.lookup(data)?;
-                    let (sig, _) = get_u16(info, 0)?;
-                    let sig = lookup_string(c, sig)?;
-                    let (sig, _) = parse_class_signature_info(&sig)?;
-                    if let Some(first) = sig.extends.first() {
-                        jtype = first.clone();
+                let attribute_name = attribute_name.as_bytes();
+                match attribute_name {
+                    b"ConstantValue" => {
+                        constant_value_attribute = Some(a);
                     }
-                } else if attribute_name == "RuntimeVisibleAnnotations"
-                    || attribute_name == "RuntimeInvisibleAnnotations"
-                {
-                    let info = a.lookup(data)?;
-                    parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
-                    is_annotated = true;
+                    b"Deprecated" => {
+                        deprecated = true;
+                    }
+                    b"Signature" => {
+                        let info = a.lookup(data)?;
+                        let (sig, _) = get_u16(info, 0)?;
+                        let sig = lookup_string(c, sig)?;
+                        let (sig, _) = parse_class_signature_info(&sig)?;
+                        if let Some(first) = sig.extends.first() {
+                            jtype = first.clone();
+                        }
+                    }
+                    b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
+                        let info = a.lookup(data)?;
+                        parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
+                        is_annotated = true;
+                    }
+                    _ => {}
                 }
             }
 

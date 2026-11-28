@@ -3609,6 +3609,7 @@ fn variants() {
                                 },
                             ],
                             static_blocks: [],
+                            blocks: [],
                             inner: [],
                         },
                     ),
@@ -6050,7 +6051,8 @@ fn annotation() {
                                         },
                                         value: "value",
                                     },
-                                    expression: Some(
+                                    assignment: Default,
+                                    value: Expression(
                                         [
                                             Base(
                                                 AstBaseExpression {
@@ -6110,7 +6112,8 @@ fn annotation() {
                                         },
                                         value: "text",
                                     },
-                                    expression: Some(
+                                    assignment: Default,
+                                    value: Expression(
                                         [
                                             Base(
                                                 AstBaseExpression {
@@ -19595,6 +19598,466 @@ fn method_inner_class() {
                             },
                         ),
                     },
+                ),
+            ],
+        }
+    "#]];
+    expected.assert_debug_eq(&parsed);
+}
+#[test]
+fn annotation_values() {
+    let content = br#"
+        @interface Test {
+            String[] value();
+            String[] value() default 1;
+            String[] value() = 1;
+            Annot value() = @Annot;
+            Annot value() default @Annot;
+            Annot value() = { @Annot };
+            Annot value() default { @Annot };
+        }
+    "#;
+    let tokens = lexer::lex(content).unwrap();
+    let parsed = parse_file(&tokens);
+    parsed.print_err(content, &tokens);
+    let parsed = parsed.unwrap();
+    let expected = expect![[r#"
+        AstFile {
+            top: [
+                Thing(
+                    Annotation(
+                        AstAnnotation {
+                            range: AstRange {
+                                start: AstPoint { 1:9 },
+                                end: AstPoint { 9:9 },
+                            },
+                            availability: AstAvailability(
+                                0x0,
+                            ),
+                            attributes: AstThingAttributes(
+                                0x0,
+                            ),
+                            annotated: [],
+                            name: AstIdentifier {
+                                range: AstRange {
+                                    start: AstPoint { 1:19 },
+                                    end: AstPoint { 1:23 },
+                                },
+                                value: "Test",
+                            },
+                            fields: [
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 2:12 },
+                                        end: AstPoint { 2:29 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 2:12 },
+                                            end: AstPoint { 2:20 },
+                                        },
+                                        value: Array(
+                                            AstJType {
+                                                annotated: [],
+                                                range: AstRange {
+                                                    start: AstPoint { 2:12 },
+                                                    end: AstPoint { 2:18 },
+                                                },
+                                                value: Class(
+                                                    AstIdentifier {
+                                                        range: AstRange {
+                                                            start: AstPoint { 2:12 },
+                                                            end: AstPoint { 2:18 },
+                                                        },
+                                                        value: "String",
+                                                    },
+                                                ),
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 2:21 },
+                                            end: AstPoint { 2:26 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: None,
+                                    value: None,
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 3:12 },
+                                        end: AstPoint { 3:39 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 3:12 },
+                                            end: AstPoint { 3:20 },
+                                        },
+                                        value: Array(
+                                            AstJType {
+                                                annotated: [],
+                                                range: AstRange {
+                                                    start: AstPoint { 3:12 },
+                                                    end: AstPoint { 3:18 },
+                                                },
+                                                value: Class(
+                                                    AstIdentifier {
+                                                        range: AstRange {
+                                                            start: AstPoint { 3:12 },
+                                                            end: AstPoint { 3:18 },
+                                                        },
+                                                        value: "String",
+                                                    },
+                                                ),
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 3:21 },
+                                            end: AstPoint { 3:26 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Default,
+                                    value: Expression(
+                                        [
+                                            Base(
+                                                AstBaseExpression {
+                                                    range: AstRange {
+                                                        start: AstPoint { 3:38 },
+                                                        end: AstPoint { 3:39 },
+                                                    },
+                                                    ident: Some(
+                                                        Nuget(
+                                                            Int(
+                                                                AstInt {
+                                                                    range: AstRange {
+                                                                        start: AstPoint { 3:38 },
+                                                                        end: AstPoint { 3:39 },
+                                                                    },
+                                                                    value: "1",
+                                                                },
+                                                            ),
+                                                        ),
+                                                    ),
+                                                    values: None,
+                                                    operator: None,
+                                                },
+                                            ),
+                                        ],
+                                    ),
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 4:12 },
+                                        end: AstPoint { 4:33 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 4:12 },
+                                            end: AstPoint { 4:20 },
+                                        },
+                                        value: Array(
+                                            AstJType {
+                                                annotated: [],
+                                                range: AstRange {
+                                                    start: AstPoint { 4:12 },
+                                                    end: AstPoint { 4:18 },
+                                                },
+                                                value: Class(
+                                                    AstIdentifier {
+                                                        range: AstRange {
+                                                            start: AstPoint { 4:12 },
+                                                            end: AstPoint { 4:18 },
+                                                        },
+                                                        value: "String",
+                                                    },
+                                                ),
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 4:21 },
+                                            end: AstPoint { 4:26 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Equal,
+                                    value: Expression(
+                                        [
+                                            Base(
+                                                AstBaseExpression {
+                                                    range: AstRange {
+                                                        start: AstPoint { 4:32 },
+                                                        end: AstPoint { 4:33 },
+                                                    },
+                                                    ident: Some(
+                                                        Nuget(
+                                                            Int(
+                                                                AstInt {
+                                                                    range: AstRange {
+                                                                        start: AstPoint { 4:32 },
+                                                                        end: AstPoint { 4:33 },
+                                                                    },
+                                                                    value: "1",
+                                                                },
+                                                            ),
+                                                        ),
+                                                    ),
+                                                    values: None,
+                                                    operator: None,
+                                                },
+                                            ),
+                                        ],
+                                    ),
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 5:12 },
+                                        end: AstPoint { 5:35 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 5:12 },
+                                            end: AstPoint { 5:17 },
+                                        },
+                                        value: Class(
+                                            AstIdentifier {
+                                                range: AstRange {
+                                                    start: AstPoint { 5:12 },
+                                                    end: AstPoint { 5:17 },
+                                                },
+                                                value: "Annot",
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 5:18 },
+                                            end: AstPoint { 5:23 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Equal,
+                                    value: Annotated(
+                                        [
+                                            AstAnnotated {
+                                                range: AstRange {
+                                                    start: AstPoint { 5:28 },
+                                                    end: AstPoint { 5:34 },
+                                                },
+                                                name: AstIdentifier {
+                                                    range: AstRange {
+                                                        start: AstPoint { 5:29 },
+                                                        end: AstPoint { 5:34 },
+                                                    },
+                                                    value: "Annot",
+                                                },
+                                                parameters: None,
+                                            },
+                                        ],
+                                    ),
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 6:12 },
+                                        end: AstPoint { 6:41 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 6:12 },
+                                            end: AstPoint { 6:17 },
+                                        },
+                                        value: Class(
+                                            AstIdentifier {
+                                                range: AstRange {
+                                                    start: AstPoint { 6:12 },
+                                                    end: AstPoint { 6:17 },
+                                                },
+                                                value: "Annot",
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 6:18 },
+                                            end: AstPoint { 6:23 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Default,
+                                    value: Annotated(
+                                        [
+                                            AstAnnotated {
+                                                range: AstRange {
+                                                    start: AstPoint { 6:34 },
+                                                    end: AstPoint { 6:40 },
+                                                },
+                                                name: AstIdentifier {
+                                                    range: AstRange {
+                                                        start: AstPoint { 6:35 },
+                                                        end: AstPoint { 6:40 },
+                                                    },
+                                                    value: "Annot",
+                                                },
+                                                parameters: None,
+                                            },
+                                        ],
+                                    ),
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 7:12 },
+                                        end: AstPoint { 7:39 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 7:12 },
+                                            end: AstPoint { 7:17 },
+                                        },
+                                        value: Class(
+                                            AstIdentifier {
+                                                range: AstRange {
+                                                    start: AstPoint { 7:12 },
+                                                    end: AstPoint { 7:17 },
+                                                },
+                                                value: "Annot",
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 7:18 },
+                                            end: AstPoint { 7:23 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Equal,
+                                    value: AstValuesWithAnnotated(
+                                        AstValuesWithAnnotated {
+                                            range: AstRange {
+                                                start: AstPoint { 7:28 },
+                                                end: AstPoint { 7:38 },
+                                            },
+                                            values: [
+                                                Annotated(
+                                                    AstAnnotated {
+                                                        range: AstRange {
+                                                            start: AstPoint { 7:30 },
+                                                            end: AstPoint { 7:36 },
+                                                        },
+                                                        name: AstIdentifier {
+                                                            range: AstRange {
+                                                                start: AstPoint { 7:31 },
+                                                                end: AstPoint { 7:36 },
+                                                            },
+                                                            value: "Annot",
+                                                        },
+                                                        parameters: None,
+                                                    },
+                                                ),
+                                            ],
+                                        },
+                                    ),
+                                },
+                                AstAnnotationField {
+                                    range: AstRange {
+                                        start: AstPoint { 8:12 },
+                                        end: AstPoint { 8:45 },
+                                    },
+                                    availability: AstAvailability(
+                                        0x0,
+                                    ),
+                                    annotated: [],
+                                    jtype: AstJType {
+                                        annotated: [],
+                                        range: AstRange {
+                                            start: AstPoint { 8:12 },
+                                            end: AstPoint { 8:17 },
+                                        },
+                                        value: Class(
+                                            AstIdentifier {
+                                                range: AstRange {
+                                                    start: AstPoint { 8:12 },
+                                                    end: AstPoint { 8:17 },
+                                                },
+                                                value: "Annot",
+                                            },
+                                        ),
+                                    },
+                                    name: AstIdentifier {
+                                        range: AstRange {
+                                            start: AstPoint { 8:18 },
+                                            end: AstPoint { 8:23 },
+                                        },
+                                        value: "value",
+                                    },
+                                    assignment: Default,
+                                    value: AstValuesWithAnnotated(
+                                        AstValuesWithAnnotated {
+                                            range: AstRange {
+                                                start: AstPoint { 8:34 },
+                                                end: AstPoint { 8:44 },
+                                            },
+                                            values: [
+                                                Annotated(
+                                                    AstAnnotated {
+                                                        range: AstRange {
+                                                            start: AstPoint { 8:36 },
+                                                            end: AstPoint { 8:42 },
+                                                        },
+                                                        name: AstIdentifier {
+                                                            range: AstRange {
+                                                                start: AstPoint { 8:37 },
+                                                                end: AstPoint { 8:42 },
+                                                            },
+                                                            value: "Annot",
+                                                        },
+                                                        parameters: None,
+                                                    },
+                                                ),
+                                            ],
+                                        },
+                                    ),
+                                },
+                            ],
+                            inner: [],
+                        },
+                    ),
                 ),
             ],
         }

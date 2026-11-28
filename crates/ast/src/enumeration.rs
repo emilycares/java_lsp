@@ -8,11 +8,12 @@ use crate::{
     },
     error::{AstError, GetStartEnd, assert_semicolon, assert_token},
     lexer::{PositionToken, Token},
-    parse_annotated_list, parse_expression_parameters, parse_identifier, parse_name, parse_thing,
+    parse_annotated_list, parse_block, parse_expression_parameters, parse_identifier, parse_name,
+    parse_thing,
     types::{
-        AstAnnotated, AstAvailability, AstClassConstructor, AstClassMethod, AstClassVariable,
-        AstEnumeration, AstEnumerationVariant, AstRange, AstStaticBlock, AstThing,
-        AstThingAttributes,
+        AstAnnotated, AstAvailability, AstBlock, AstClassConstructor, AstClassMethod,
+        AstClassVariable, AstEnumeration, AstEnumerationVariant, AstRange, AstStaticBlock,
+        AstThing, AstThingAttributes,
     },
 };
 
@@ -35,6 +36,7 @@ pub fn parse_enumeration(
     let mut variables = vec![];
     let mut constructors = vec![];
     let mut static_blocks = vec![];
+    let mut blocks = vec![];
     let mut inner = vec![];
     let mut end_reached = false;
     loop {
@@ -67,6 +69,7 @@ pub fn parse_enumeration(
             &mut variables,
             &mut constructors,
             &mut static_blocks,
+            &mut blocks,
             &mut inner,
         ) {
             Ok(npos) => {
@@ -82,6 +85,7 @@ pub fn parse_enumeration(
             }
             Err(e) => errors[1] = Some((NuVec::new_static(b"enum_members"), e)),
         }
+
         return Err(AstError::AllChildrenFailed2 {
             parent: NuVec::new_static(b"enum_variant"),
             errors: Box::new(errors),
@@ -96,6 +100,7 @@ pub fn parse_enumeration(
             &mut variables,
             &mut constructors,
             &mut static_blocks,
+            &mut blocks,
             &mut inner,
         ) {
             Ok(npos) => {
@@ -126,6 +131,7 @@ pub fn parse_enumeration(
             constructors,
             variables,
             static_blocks,
+            blocks,
             inner,
         }),
         pos,
@@ -140,6 +146,7 @@ fn parse_enum_members(
     variables: &mut Vec<AstClassVariable>,
     constructors: &mut Vec<AstClassConstructor>,
     static_blocks: &mut Vec<AstStaticBlock>,
+    blocks: &mut Vec<AstBlock>,
     inner: &mut Vec<AstThing>,
 ) -> Result<usize, AstError> {
     let mut pos = pos;
@@ -147,17 +154,17 @@ fn parse_enum_members(
         let npos = assert_token(tokens, pos, Token::LeftParenCurly)?;
         pos = npos;
     }
-    let mut errors = [const { None }; 5];
+    let mut errors = [const { None }; 6];
     loop {
         errors.fill(None);
+        if let Ok(npos) = assert_token(tokens, pos, Token::Semicolon) {
+            pos = npos;
+        }
         if let Ok(npos) = assert_token(tokens, pos, Token::RightParenCurly) {
             if braces {
                 pos = npos;
             }
             break;
-        }
-        if let Ok(npos) = assert_token(tokens, pos, Token::Semicolon) {
-            pos = npos;
         }
         match parse_class_method(tokens, pos) {
             Ok((method, npos)) => {
@@ -199,6 +206,16 @@ fn parse_enum_members(
                 errors[3] = Some((NuVec::new_static(b"static block"), e));
             }
         }
+        match parse_block(tokens, pos, false) {
+            Ok((static_block, npos)) => {
+                pos = npos;
+                blocks.push(static_block);
+                continue;
+            }
+            Err(e) => {
+                errors[4] = Some((NuVec::new_static(b"block"), e));
+            }
+        }
         match parse_thing(tokens, pos) {
             Ok((thing, npos)) => {
                 pos = npos;
@@ -206,10 +223,10 @@ fn parse_enum_members(
                 continue;
             }
             Err(e) => {
-                errors[4] = Some((NuVec::new_static(b"thing"), e));
+                errors[5] = Some((NuVec::new_static(b"thing"), e));
             }
         }
-        return Err(AstError::AllChildrenFailed5 {
+        return Err(AstError::AllChildrenFailed6 {
             parent: NuVec::new_static(b"enum"),
             errors: Box::new(errors),
         });

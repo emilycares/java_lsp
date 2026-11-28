@@ -46,32 +46,39 @@ pub fn load_class(
             continue;
         }
         let attribute_name = lookup_string(&c.const_pool, a.name)?;
+        let attribute_name = attribute_name.as_bytes();
 
-        if attribute_name == "Signature" {
-            let info = a.lookup(data)?;
-            let (sig, _) = get_u16(info, 0)?;
-            let sig = lookup_string(&c.const_pool, sig)?;
-            let (sig, _) = parse_class_signature_info(&sig)?;
-            class_signature = Some(sig);
-        } else if attribute_name == "Code" {
-            let info = a.lookup(data)?;
-            let (out, _) = parse_code_attribute(info, 0, a.start, a.end)?;
-            parse_used_classes(&c, data, &out, &mut used_classes)?;
-        } else if attribute_name == "Deprecated" {
-            if filter {
-                return Err(ClassParserError::Ignoring);
+        match attribute_name {
+            b"Signature" => {
+                let info = a.lookup(data)?;
+                let (sig, _) = get_u16(info, 0)?;
+                let sig = lookup_string(&c.const_pool, sig)?;
+                let (sig, _) = parse_class_signature_info(&sig)?;
+                class_signature = Some(sig);
             }
-            deprecated = true;
-        } else if attribute_name == "SourceFile" {
-            let info = a.lookup(data)?;
-            let (name, _) = get_u16(info, 0)?;
-            let name = lookup_string(&c.const_pool, name)?;
-            if !name.to_lowercase().ends_with(b".java")
-                && let Some((_, l)) = name.split_once_byte(b'.')
-                && let SourceDestination::RelativeInFolder(r) = source
-            {
-                source = SourceDestination::RelativeInFolderLang(r, l);
+            b"Code" => {
+                let info = a.lookup(data)?;
+                let (out, _) = parse_code_attribute(info, 0, a.start, a.end)?;
+                parse_used_classes(&c, data, &out, &mut used_classes)?;
             }
+            b"Deprecated" => {
+                if filter {
+                    return Err(ClassParserError::Ignoring);
+                }
+                deprecated = true;
+            }
+            b"SourceFile" => {
+                let info = a.lookup(data)?;
+                let (name, _) = get_u16(info, 0)?;
+                let name = lookup_string(&c.const_pool, name)?;
+                if !name.to_lowercase().ends_with(b".java")
+                    && let Some((_, l)) = name.split_once_byte(b'.')
+                    && let SourceDestination::RelativeInFolder(r) = source
+                {
+                    source = SourceDestination::RelativeInFolderLang(r, l);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -213,21 +220,29 @@ fn parse_method(
 
     for (index, attribute) in method.attributes.iter().enumerate() {
         let name = lookup_string(&c.const_pool, attribute.name)?;
-        if name == "Signature" {
-            signature_index = Some(index);
-        } else if name == "MethodParameters" {
-            method_parameter_index = Some(index);
-        } else if name == "Exceptions" {
-            exception_index = Some(index);
-        } else if name == "Deprecated" {
-            if filter {
-                return Err(ClassParserError::Ignoring);
+        let name = name.as_bytes();
+        match name {
+            b"Signature" => {
+                signature_index = Some(index);
             }
-            deprecated = true;
-        } else if name == "Code" {
-            let info = attribute.lookup(data)?;
-            let (ca, _) = parse_code_attribute(info, 0, attribute.start, attribute.end)?;
-            code_attribute = Some(ca);
+            b"MethodParameters" => {
+                method_parameter_index = Some(index);
+            }
+            b"Exceptions" => {
+                exception_index = Some(index);
+            }
+            b"Deprecated" => {
+                if filter {
+                    return Err(ClassParserError::Ignoring);
+                }
+                deprecated = true;
+            }
+            b"Code" => {
+                let info = attribute.lookup(data)?;
+                let (ca, _) = parse_code_attribute(info, 0, attribute.start, attribute.end)?;
+                code_attribute = Some(ca);
+            }
+            _ => {}
         }
     }
     let no_parameter_names_and_signature =
@@ -568,7 +583,7 @@ fn parse_used_classes(
 
     for attribute in &code_attribute.attributes {
         let attribute_name = lookup_string(&c.const_pool, attribute.name)?;
-        if attribute_name == "LocalVariableTable" {
+        if attribute_name.as_bytes() == b"LocalVariableTable" {
             let info = attribute.lookup(info)?;
             let (descriptors, _) = parse_local_variable_table_attribute(info, 0)?;
             for f in descriptors {

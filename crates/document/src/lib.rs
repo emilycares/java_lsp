@@ -10,6 +10,7 @@ use std::{
     collections::HashMap,
     fs,
     path::PathBuf,
+    str::Utf8Error,
     sync::{Arc, RwLock},
 };
 
@@ -34,6 +35,7 @@ pub enum DocumentError {
     Diagnostic(Box<Diagnostic>),
     Locked,
     IoNotFound(Option<String>),
+    Utf8(Utf8Error),
 }
 
 impl Document {
@@ -51,15 +53,16 @@ impl Document {
                 path.to_str().map(ToOwned::to_owned),
             ));
         }
-        let text = fs::read_to_string(&path).map_err(DocumentError::Io)?;
-        let rope = Rope::from_str(&text);
+        let bytes = fs::read(&path).map_err(DocumentError::Io)?;
         let mut o = Self {
-            rope,
+            rope: Rope::default(),
             ast: AstFile { top: Vec::new() },
             path,
         };
+        let text = str::from_utf8(&bytes).map_err(DocumentError::Utf8)?;
+        o.rope = Rope::from_str(text);
+        o.reparse(&bytes)?;
 
-        o.reparse(text.as_bytes())?;
         Ok(o)
     }
     pub fn setup(text: &str, path: PathBuf) -> Result<Self, DocumentError> {

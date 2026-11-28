@@ -767,6 +767,10 @@ fn parse_value_operator_options(
             AstExpressionOperator::AmpersandAmpersand(AstRange::from_position_token(start, start)),
             pos.saturating_add(1),
         )),
+        Token::AmpersandEqual => Ok((
+            AstExpressionOperator::AmpersandEqual(AstRange::from_position_token(start, start)),
+            pos.saturating_add(1),
+        )),
         Token::VerticalBarEqual => Ok((
             AstExpressionOperator::VerticalBarEqual(AstRange::from_position_token(start, start)),
             pos.saturating_add(1),
@@ -1072,8 +1076,8 @@ fn parse_array_parameters(
         }
         if let Ok(npos) = assert_token(tokens, pos, Token::RightParenSquare) {
             pos = npos;
-            out.push(current);
-            current = vec![];
+            out.push(current.clone());
+            current.clear();
         }
     }
     Ok((out, pos))
@@ -1348,9 +1352,9 @@ pub fn parse_base_expression(
                 ));
             }
         }
-        Token::LeftParen if expression_options.intersects(ExpressionOptions::NoValues) => {
-            return Err(AstError::FordbidenExpressionCall(InvalidToken(pos)));
-        }
+        // Token::LeftParen if expression_options.intersects(ExpressionOptions::NoValues) => {
+        //     return Err(AstError::FordbidenExpressionCall(InvalidToken(pos)));
+        // }
         Token::LeftParen => {
             let values_start = tokens.get(pos).ok_or_else(AstError::eof)?;
             let (vals, npos) = parse_expression_parameters(tokens, pos)?;

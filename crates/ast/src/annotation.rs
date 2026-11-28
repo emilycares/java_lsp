@@ -5,10 +5,11 @@ use crate::{
     ExpressionOptions,
     error::{AstError, GetStartEnd, assert_token},
     lexer::{PositionToken, Token},
-    parse_annotated, parse_expression, parse_jtype, parse_name, parse_name_single, parse_thing,
+    parse_annotated, parse_annotated_list, parse_array_with_annotated, parse_expression,
+    parse_jtype, parse_name, parse_name_single, parse_thing,
     types::{
-        AstAnnotated, AstAnnotation, AstAnnotationField, AstAvailability, AstRange, AstThing,
-        AstThingAttributes,
+        AstAnnotated, AstAnnotatedFieldAssignment, AstAnnotatedFieldValue, AstAnnotation,
+        AstAnnotationField, AstAvailability, AstRange, AstThing, AstThingAttributes,
     },
 };
 
@@ -75,6 +76,7 @@ pub fn parse_annotation(
 
 /// `String[] value()`;
 /// `String[] value() default 1`;
+/// `String[] value() = 1`;
 pub fn parse_annotation_field(
     tokens: &[PositionToken],
     pos: usize,
@@ -107,16 +109,15 @@ pub fn parse_annotation_field(
         let npos = assert_token(tokens, npos, Token::RightParen)?;
         pos = npos;
     }
-    let mut expression = None;
+    let mut assignment = AstAnnotatedFieldAssignment::None;
     if let Ok(npos) = assert_token(tokens, pos, Token::Default) {
-        let (e, npos) = parse_expression(tokens, npos, &ExpressionOptions::empty())?;
+        assignment = AstAnnotatedFieldAssignment::Default;
         pos = npos;
-        expression = Some(e);
     } else if let Ok(npos) = assert_token(tokens, pos, Token::Equal) {
-        let (e, npos) = parse_expression(tokens, npos, &ExpressionOptions::empty())?;
+        assignment = AstAnnotatedFieldAssignment::Equal;
         pos = npos;
-        expression = Some(e);
     }
+    let (value, pos) = parse_annotation_field_value(tokens, pos)?;
     let pos = assert_token(tokens, pos, Token::Semicolon)?;
     let end = tokens.end(pos)?;
     Ok((
@@ -126,8 +127,61 @@ pub fn parse_annotation_field(
             annotated,
             jtype,
             name,
-            expression,
+            assignment,
+            value,
         },
         pos,
     ))
+}
+
+/// `@Annot`
+/// `{ @Annot }`
+/// `1`
+pub fn parse_annotation_field_value(
+    tokens: &[PositionToken],
+    pos: usize,
+) -> Result<(AstAnnotatedFieldValue, usize), AstError> {
+    let mut errors = [const { None }; 4];
+    let mut annotated = Vec::new();
+    match parse_expression(tokens, pos, &ExpressionOptions::empty()) {
+        Ok((e, npos)) => {
+            return Ok((AstAnnotatedFieldValue::Expression(e), npos));
+        }
+        Err(e) => {
+            errors[0] = Some((NuVec::new_static(b"annotation field default expression"), e));
+        }
+    }
+    match parse_annotated_list(tokens, pos, &mut annotated) {
+        Ok(npos) => {
+            if !annotated.is_empty() {
+                return Ok((AstAnnotatedFieldValue::Annotated(annotated), npos));
+            }
+        }
+        Err(e) => {
+            errors[1] = Some((NuVec::new_static(b"annotation field default expression"), e));
+        }
+    }
+    match parse_array_with_annotated(tokens, pos, &ExpressionOptions::empty()) {
+        Ok((v, npos)) => {
+            return Ok((AstAnnotatedFieldValue::AstValuesWithAnnotated(v), npos));
+        }
+        Err(e) => {
+            errors[2] = Some((
+                NuVec::new_static(b"annotation field value array with annotated"),
+                e,
+            ));
+        }
+    }
+    match assert_token(tokens, pos, Token::Semicolon) {
+        Ok(_) => {
+            return Ok((AstAnnotatedFieldValue::None, pos));
+        }
+        Err(e) => {
+            errors[3] = Some((NuVec::new_static(b"annotation field value semicolon"), e));
+        }
+    }
+    Err(AstError::AllChildrenFailed4 {
+        parent: NuVec::new_static(b"annotation field value"),
+        errors: Box::new(errors),
+    })
 }

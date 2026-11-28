@@ -7,12 +7,12 @@
 use ast::{
     range::{AstInRange, GetRange},
     types::{
-        AstAnnotated, AstAnnotatedParameter, AstAnnotatedParameterKind, AstAnnotation,
-        AstBaseExpression, AstBlock, AstBlockEntry, AstBlockVariable, AstClassBlock, AstDoWhile,
-        AstEnumeration, AstExpression, AstExpressionIdentifier, AstExpressionKind,
+        AstAnnotated, AstAnnotatedFieldValue, AstAnnotatedParameter, AstAnnotatedParameterKind,
+        AstAnnotation, AstBaseExpression, AstBlock, AstBlockEntry, AstBlockVariable, AstClassBlock,
+        AstDoWhile, AstEnumeration, AstExpression, AstExpressionIdentifier, AstExpressionKind,
         AstExpressionOrAnnotated, AstExpressionOrDefault, AstFile, AstForContent, AstIf,
-        AstIfContent, AstImportUnit, AstJType, AstJTypeKind, AstLambdaRhs, AstNewRhs, AstPoint,
-        AstRange, AstSuperClass, AstSwitchCaseArrowContent, AstThing, AstTopLevel,
+        AstIfContent, AstImportUnit, AstInterface, AstJType, AstJTypeKind, AstLambdaRhs, AstNewRhs,
+        AstPoint, AstRange, AstSuperClass, AstSwitchCaseArrowContent, AstThing, AstTopLevel,
         AstTypeParameter, AstTypeParameters, AstValuesWithAnnotated, AstWhile, AstWhileContent,
     },
 };
@@ -211,10 +211,23 @@ fn get_class_annotation(annotation: &AstAnnotation, point: &AstPoint) -> Option<
         if let Some(o) = get_class_jtype(&f.jtype, point) {
             return Some(o);
         }
-        if let Some(expr) = &f.expression
-            && let Some(o) = get_class_expression(expr, point)
-        {
-            return Some(o);
+        match &f.value {
+            AstAnnotatedFieldValue::Expression(expr) => {
+                if let Some(o) = get_class_expression(expr, point) {
+                    return Some(o);
+                }
+            }
+            AstAnnotatedFieldValue::Annotated(ast_annotateds) => {
+                if let Some(o) = get_class_annotated_vec(ast_annotateds, point) {
+                    return Some(o);
+                }
+            }
+            AstAnnotatedFieldValue::AstValuesWithAnnotated(ast_values_with_annotated) => {
+                if let Some(o) = get_class_values_with_annotated(ast_values_with_annotated, point) {
+                    return Some(o);
+                }
+            }
+            AstAnnotatedFieldValue::None => (),
         }
     }
     None
@@ -356,10 +369,7 @@ fn get_class_annotated_parameters(
     None
 }
 
-fn get_class_interface(
-    interface: &ast::types::AstInterface,
-    point: &AstPoint,
-) -> Option<FoundClass> {
+fn get_class_interface(interface: &AstInterface, point: &AstPoint) -> Option<FoundClass> {
     if interface.name.range.is_in_range(point) {
         return Some(FoundClass {
             name: interface.name.value.clone(),

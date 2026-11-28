@@ -315,7 +315,7 @@ impl PrintErr for AstError {
                         content,
                         found.line,
                         found.col,
-                        &format!("Method call now allowed {:?}", found.token),
+                        &format!("Method call not allowed {:?}", found.token),
                     );
                 }
             }

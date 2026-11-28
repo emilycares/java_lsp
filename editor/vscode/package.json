@@ -41,8 +41,8 @@
             "none",
             "internal"
           ],
-          "default": "none",
-          "description": "The formatter to use. (Formatter must be in PATH)"
+          "default": "internal",
+          "description": "The formatter to use"
         }
       }
     },

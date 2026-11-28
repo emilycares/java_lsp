@@ -103,6 +103,9 @@ fn get_vars_thing(
             for b in &e.static_blocks {
                 get_block_vars(&b.block, context, out)?;
             }
+            for b in &e.blocks {
+                get_block_vars(b, context, out)?;
+            }
             for b in &e.inner {
                 get_vars_thing(b, context, out)?;
             }

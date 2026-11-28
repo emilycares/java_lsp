@@ -96,6 +96,7 @@ impl Token {
             | Self::DashDash
             | Self::DashEqual
             | Self::AmpersandAmpersand
+            | Self::AmpersandEqual
             | Self::PercentEqual
             | Self::SlashEqual
             | Self::StarEqual
@@ -238,6 +239,7 @@ impl Token {
             Self::Percent => NuVec::new_static(b"%"),
             Self::PercentEqual => NuVec::new_static(b"%="),
             Self::Ampersand => NuVec::new_static(b"&"),
+            Self::AmpersandEqual => NuVec::new_static(b"&="),
             Self::AmpersandAmpersand => NuVec::new_static(b"&&"),
             Self::VerticalBar => NuVec::new_static(b"|"),
             Self::VerticalBarEqual => NuVec::new_static(b"|="),
@@ -379,6 +381,7 @@ impl fmt::Display for Token {
             Self::PercentEqual => write!(f, "%="),
             Self::Ampersand => write!(f, "&"),
             Self::AmpersandAmpersand => write!(f, "&&"),
+            Self::AmpersandEqual => write!(f, "&="),
             Self::VerticalBar => write!(f, "|"),
             Self::VerticalBarEqual => write!(f, "|="),
             Self::VerticalBarVerticalBar => write!(f, "||"),
@@ -523,6 +526,7 @@ impl fmt::Debug for Token {
             Self::PercentEqual => write!(f, "%="),
             Self::Ampersand => write!(f, "&"),
             Self::AmpersandAmpersand => write!(f, "&&"),
+            Self::AmpersandEqual => write!(f, "&="),
             Self::VerticalBar => write!(f, "|"),
             Self::VerticalBarEqual => write!(f, "|="),
             Self::VerticalBarVerticalBar => write!(f, "||"),
@@ -680,6 +684,8 @@ pub enum Token {
     Ampersand,
     /// &&
     AmpersandAmpersand,
+    /// &=
+    AmpersandEqual,
     /// |
     VerticalBar,
     /// |=
@@ -1220,6 +1226,14 @@ pub fn lex_mut<const INCLUDE_COMMENTS: bool>(
                 if matches!(input.get(index.saturating_add(1)), Some(b'&')) {
                     tokens.push(PositionToken {
                         token: Token::AmpersandAmpersand,
+                        line,
+                        col,
+                    });
+                    col = col.saturating_add(2);
+                    index = index.saturating_add(1);
+                } else if matches!(input.get(index.saturating_add(1)), Some(b'=')) {
+                    tokens.push(PositionToken {
+                        token: Token::AmpersandEqual,
                         line,
                         col,
                     });

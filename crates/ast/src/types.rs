@@ -719,7 +719,8 @@ pub struct AstAnnotationField {
     pub annotated: Vec<AstAnnotated>,
     pub jtype: AstJType,
     pub name: AstIdentifier,
-    pub expression: Option<AstExpression>,
+    pub assignment: AstAnnotatedFieldAssignment,
+    pub value: AstAnnotatedFieldValue,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1089,6 +1090,7 @@ pub enum AstExpressionOperator {
     ExclamationMark(AstRange),
     Ampersand(AstRange),
     AmpersandAmpersand(AstRange),
+    AmpersandEqual(AstRange),
     VerticalBar(AstRange),
     VerticalBarEqual(AstRange),
     VerticalBarVerticalBar(AstRange),
@@ -1160,6 +1162,7 @@ pub struct AstEnumeration {
     pub variables: Vec<AstClassVariable>,
     pub constructors: Vec<AstClassConstructor>,
     pub static_blocks: Vec<AstStaticBlock>,
+    pub blocks: Vec<AstBlock>,
     pub inner: Vec<AstThing>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1191,4 +1194,21 @@ pub enum AstAnnotatedParameter {
         name: AstIdentifier,
         annotated: AstAnnotated,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub enum AstAnnotatedFieldValue {
+    Expression(AstExpression),
+    Annotated(Vec<AstAnnotated>),
+    AstValuesWithAnnotated(AstValuesWithAnnotated),
+    None,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
+pub enum AstAnnotatedFieldAssignment {
+    None,
+    Default,
+    Equal,
 }

@@ -348,7 +348,9 @@ pub fn class_to_markdown(class: &Class) -> String {
             }
             if !header {
                 header = true;
-                o.pusha(b"\n// Fields\n");
+                if !class.methods.is_empty() {
+                    o.pusha(b"\n// Fields\n");
+                }
             }
             if first {
                 first = false;

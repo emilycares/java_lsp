@@ -11,17 +11,17 @@ use ast::{
     lexer::{PositionToken, Token},
     range::GetRange,
     types::{
-        AstAnnotated, AstAnnotatedParameter, AstAnnotatedParameterKind, AstAnnotation,
-        AstAnnotationField, AstAvailability, AstBaseExpression, AstBlock, AstBlockEntry, AstClass,
-        AstClassBlock, AstClassConstructor, AstClassMethod, AstClassVariable, AstEnumeration,
-        AstExpression, AstExpressionIdentifier, AstExpressionKind, AstExpressionOperator,
-        AstExpressionOrAnnotated, AstExpressionOrDefault, AstFile, AstForContent, AstIdentifier,
-        AstIf, AstIfContent, AstImport, AstImportUnit, AstInterface, AstInterfaceConstant,
-        AstInterfaceMethod, AstInterfaceMethodDefault, AstJType, AstJTypeKind, AstLambdaRhs,
-        AstMethodHeader, AstMethodParameterFlags, AstMethodParameters, AstModule,
-        AstModuleRequiresFlags, AstNewRhs, AstPackage, AstPoint, AstRange, AstRecord,
-        AstRecordEntries, AstSuperClass, AstSwitchCaseArrowContent, AstThing, AstThingAttributes,
-        AstThrowsDeclaration, AstTopLevel, AstTypeParameters, AstValueNuget,
+        AstAnnotated, AstAnnotatedFieldAssignment, AstAnnotatedFieldValue, AstAnnotatedParameter,
+        AstAnnotatedParameterKind, AstAnnotation, AstAnnotationField, AstAvailability,
+        AstBaseExpression, AstBlock, AstBlockEntry, AstClass, AstClassBlock, AstClassConstructor,
+        AstClassMethod, AstClassVariable, AstEnumeration, AstExpression, AstExpressionIdentifier,
+        AstExpressionKind, AstExpressionOperator, AstExpressionOrAnnotated, AstExpressionOrDefault,
+        AstFile, AstForContent, AstIdentifier, AstIf, AstIfContent, AstImport, AstImportUnit,
+        AstInterface, AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault,
+        AstJType, AstJTypeKind, AstLambdaRhs, AstMethodHeader, AstMethodParameterFlags,
+        AstMethodParameters, AstModule, AstModuleRequiresFlags, AstNewRhs, AstPackage, AstPoint,
+        AstRange, AstRecord, AstRecordEntries, AstSuperClass, AstSwitchCaseArrowContent, AstThing,
+        AstThingAttributes, AstThrowsDeclaration, AstTopLevel, AstTypeParameters, AstValueNuget,
         AstValuesWithAnnotated, AstVolatileTransient, AstWhileContent,
     },
 };
@@ -674,25 +674,22 @@ fn could_be_cast(
     }) = k
         && values.values.len() == 1
     {
-        iter.peek().map_or_else(
-            || false,
-            |peek| -> bool {
-                if let AstExpressionKind::Base(AstBaseExpression { operator, .. }) = peek.1
-                    && !matches!(operator, AstExpressionOperator::None)
-                {
-                    return false;
-                }
+        iter.peek().is_some_and(|peek| -> bool {
+            if let AstExpressionKind::Base(AstBaseExpression { operator, .. }) = peek.1
+                && !matches!(operator, AstExpressionOperator::None)
+            {
+                return false;
+            }
 
-                let e = k.get_range().end;
-                let n = peek.1.get_range().start;
-                if e.line == n.line {
-                    let space = n.col.saturating_sub(e.col);
-                    space > 0
-                } else {
-                    false
-                }
-            },
-        )
+            let e = k.get_range().end;
+            let n = peek.1.get_range().start;
+            if e.line == n.line {
+                let space = n.col.saturating_sub(e.col);
+                space > 0
+            } else {
+                false
+            }
+        })
     } else {
         false
     }
@@ -1202,8 +1199,8 @@ fn write_block_entry(
             write_expression(&expr.value, f);
             if around {
                 f.buf.push(b';');
+                f.end_line_comments(&expr.range);
             }
-            f.end_line_comments(&expr.range);
             if around && new_line {
                 f.new_line();
             }
@@ -1271,29 +1268,30 @@ fn write_block_entry(
         }
         AstBlockEntry::For(for_) => {
             f.write_indent();
+            f.before_line_comments(&for_.range);
+
             if let Some(label) = &for_.label {
                 f.write_identifier(label);
                 f.write(b": ");
             }
-            f.write(b"for ");
-            f.write(b"(");
+            f.write(b"for (");
             for (i, entry) in for_.vars.iter().enumerate() {
                 if i > 0 {
-                    f.write(b", ");
+                    f.buf.extend_from_slice(b", ");
                 }
                 write_block_entry(entry, f, false, false, false, false, false);
             }
-            f.write(b"; ");
+            f.buf.extend_from_slice(b"; ");
             for (i, entry) in for_.check.iter().enumerate() {
                 if i > 0 {
-                    f.write(b", ");
+                    f.buf.extend_from_slice(b", ");
                 }
                 write_block_entry(entry, f, false, false, false, false, false);
             }
-            f.write(b"; ");
+            f.buf.extend_from_slice(b"; ");
             for (i, entry) in for_.changes.iter().enumerate() {
                 if i > 0 {
-                    f.write(b", ");
+                    f.buf.extend_from_slice(b", ");
                 }
                 write_block_entry(entry, f, false, false, false, false, false);
             }
@@ -1306,8 +1304,7 @@ fn write_block_entry(
                 f.write_identifier(label);
                 f.write(b": ");
             }
-            f.write(b"for ");
-            f.write(b"(");
+            f.write(b"for (");
             for var in &for_.var {
                 write_annotated_list_inline(&var.annotated, f);
                 if var.fin {
@@ -2082,6 +2079,7 @@ fn write_enumeration(e: &AstEnumeration, f: &mut Formatter) {
         || !e.variables.is_empty()
         || !e.constructors.is_empty()
         || !e.static_blocks.is_empty()
+        || !e.blocks.is_empty()
         || !e.inner.is_empty();
     let mut iter = e.variants.iter().peekable();
     while let Some(variant) = iter.next() {
@@ -2118,7 +2116,7 @@ fn write_enumeration(e: &AstEnumeration, f: &mut Formatter) {
             constructors: e.constructors.clone(),
             static_blocks: e.static_blocks.clone(),
             inner: e.inner.clone(),
-            blocks: vec![],
+            blocks: e.blocks.clone(),
         };
         write_class_block(&block, f);
     } else if !e.variants.is_empty() {
@@ -2165,12 +2163,35 @@ fn write_annotation_field(field: &AstAnnotationField, f: &mut Formatter) {
     f.write_identifier(&field.name);
     f.write(b"(");
     f.write(b")");
-    if let Some(expr) = &field.expression {
-        f.write(b" default ");
-        write_expression(expr, f);
+    if !matches!(field.value, AstAnnotatedFieldValue::None) {
+        match field.assignment {
+            AstAnnotatedFieldAssignment::None => (),
+            AstAnnotatedFieldAssignment::Default => {
+                f.write(b" default ");
+            }
+            AstAnnotatedFieldAssignment::Equal => {
+                f.write(b" = ");
+            }
+        }
+
+        write_annotated_field_value(&field.value, f);
     }
     f.write(b";");
     f.new_line();
+}
+fn write_annotated_field_value(value: &AstAnnotatedFieldValue, f: &mut Formatter) {
+    match value {
+        AstAnnotatedFieldValue::Expression(expr) => {
+            write_expression(expr, f);
+        }
+        AstAnnotatedFieldValue::Annotated(list) => {
+            write_annotated_list(list, f);
+        }
+        AstAnnotatedFieldValue::AstValuesWithAnnotated(ast_values_with_annotated) => {
+            write_values_with_annotated(ast_values_with_annotated, f);
+        }
+        AstAnnotatedFieldValue::None => (),
+    }
 }
 
 fn write_expression_identifier(ident: &AstExpressionIdentifier, f: &mut Formatter) {
@@ -2284,6 +2305,7 @@ fn write_expression_operator(
         AstExpressionOperator::ExclamationMark(r) => (r, b"!"),
         AstExpressionOperator::Ampersand(r) => (r, b" & "),
         AstExpressionOperator::AmpersandAmpersand(r) => (r, b" && "),
+        AstExpressionOperator::AmpersandEqual(r) => (r, b" &= "),
         AstExpressionOperator::VerticalBar(r) => (r, b" | "),
         AstExpressionOperator::VerticalBarEqual(r) => (r, b" |= "),
         AstExpressionOperator::VerticalBarVerticalBar(r) => (r, b" || "),

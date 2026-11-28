@@ -218,11 +218,13 @@ impl Backend {
         }
 
         let mut current_file_diagnostics = Vec::new();
-        self.compile_project_file(
-            &params.text_document.uri,
-            dk.to_str(),
-            &mut current_file_diagnostics,
-        );
+        if self.config.auto_compile {
+            self.compile_project_file(
+                &params.text_document.uri,
+                dk.to_str(),
+                &mut current_file_diagnostics,
+            );
+        }
         match open_document(&dk, &params.text_document.text, &self.document_map) {
             Ok(()) => {}
             Err(DocumentError::Diagnostic(diag)) => {
@@ -282,11 +284,13 @@ impl Backend {
             return;
         }
         let mut current_file_diagnostics = Vec::new();
-        self.compile_project_file(
-            &params.text_document.uri,
-            dk.to_str(),
-            &mut current_file_diagnostics,
-        );
+        if self.config.auto_compile {
+            self.compile_project_file(
+                &params.text_document.uri,
+                dk.to_str(),
+                &mut current_file_diagnostics,
+            );
+        }
 
         let Ok(dm) = self.document_map.read() else {
             eprintln!("document_map mutex poisoned");
@@ -409,6 +413,9 @@ impl Backend {
             eprintln!("Document is not opened.");
             return None;
         };
+        // Skip format if ast is invalid
+        document.reparse_no_change().ok()?;
+
         let editorconfig = if let Some(project) = self.get_project(uri) {
             let mut editorconfig =
                 editorconfig::load_project_editor_config(&PathBuf::from(project.dir))
@@ -917,9 +924,12 @@ impl Backend {
         if let Some(Value::Bool(plaintext_hover)) = init.get("plaintext_hover") {
             self.config.plaintext_hover = *plaintext_hover;
         }
+        if let Some(Value::Bool(auto_compile)) = init.get("auto_compile") {
+            self.config.auto_compile = *auto_compile;
+        }
         if let Some(Value::String(formatter)) = init.get("formatter") {
             match formatter.to_lowercase().as_str() {
-                "none" => {
+                "none" | "" => {
                     self.config.formatter = FormatterConfig::None;
                 }
                 "internal" => {

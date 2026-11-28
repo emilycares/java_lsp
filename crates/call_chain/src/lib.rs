@@ -266,6 +266,7 @@ fn cc_thing(thing: &AstThing, point: &AstPoint, out: &mut Vec<CallItem>) {
                 .iter()
                 .filter(|i| i.range.is_in_range(point))
                 .for_each(|i| {
+                    cc_jtype(&i.jtype, out);
                     if let Some(expr) = &i.expression {
                         cc_expr(expr, point, false, out);
                     }
@@ -299,6 +300,11 @@ fn cc_thing(thing: &AstThing, point: &AstPoint, out: &mut Vec<CallItem>) {
                 .iter()
                 .filter(|i| i.range.is_in_range(point))
                 .for_each(|i| cc_block(&i.block, point, out));
+            ast_enumeration
+                .blocks
+                .iter()
+                .filter(|i| i.range.is_in_range(point))
+                .for_each(|i| cc_block(i, point, out));
             ast_enumeration
                 .inner
                 .iter()
@@ -1016,6 +1022,7 @@ fn cut_expression<'a>(
                 | AstExpressionOperator::Caret(_) => current.push(ex.clone()),
                 AstExpressionOperator::Ampersand(_)
                 | AstExpressionOperator::AmpersandAmpersand(_)
+                | AstExpressionOperator::AmpersandEqual(_)
                 | AstExpressionOperator::Plus(_)
                 | AstExpressionOperator::PlusEqual(_)
                 | AstExpressionOperator::Minus(_)
@@ -1190,6 +1197,7 @@ fn cc_base_next_oprerator(
         | AstExpressionOperator::Caret(_)
         | AstExpressionOperator::Ampersand(_)
         | AstExpressionOperator::AmpersandAmpersand(_)
+        | AstExpressionOperator::AmpersandEqual(_)
         | AstExpressionOperator::ColonColon(_)
         | AstExpressionOperator::VerticalBar(_)
         | AstExpressionOperator::VerticalBarEqual(_)
