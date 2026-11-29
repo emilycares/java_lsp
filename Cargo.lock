@@ -972,6 +972,7 @@ version = "0.1.0"
 dependencies = [
  "common",
  "dto",
+ "editorconfig",
  "gradle",
  "lsp-server",
  "lsp-types",

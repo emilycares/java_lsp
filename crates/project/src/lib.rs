@@ -14,6 +14,7 @@ use std::{
 
 use common::{Dependency, TaskProgress, project_kind::ProjectKind};
 use dto::Class;
+use editorconfig::EditorConfig;
 use gradle::project::get_gradle_cache_path;
 use lsp_extra::{SERVER_NAME, send_diagnostic, source_to_uri};
 use lsp_server::Connection;
@@ -31,10 +32,13 @@ pub struct Project {
     pub artifact_id: String,
     pub dir: String,
     pub kind: ProjectKind,
+    pub editorconfig: EditorConfig,
 }
 
 #[must_use]
 pub fn project_kind_to_project(dir: &str, kind: ProjectKind) -> Project {
+    let editor_config =
+        editorconfig::load_project_editor_config(&PathBuf::from(dir)).unwrap_or_default();
     if let ProjectKind::Maven { .. } = kind
         && let Ok(pom) = load_pom_xml(PathBuf::from(dir).as_path())
     {
@@ -42,6 +46,7 @@ pub fn project_kind_to_project(dir: &str, kind: ProjectKind) -> Project {
             artifact_id: pom.artifact_id,
             dir: dir.to_string(),
             kind,
+            editorconfig: editor_config,
         };
     }
     let p = Path::new(dir);
@@ -56,6 +61,7 @@ pub fn project_kind_to_project(dir: &str, kind: ProjectKind) -> Project {
         artifact_id,
         dir: dir.to_string(),
         kind,
+        editorconfig: editor_config,
     }
 }
 
@@ -171,7 +177,7 @@ pub fn report_maven_gradle_diagnostic(
         && let Some(source) = source.to_str()
         && let Ok(uri) = source_to_uri(&NuVec::new(source.as_bytes()))
     {
-        send_diagnostic(con, uri, diagnostics);
+        send_diagnostic(con, uri, diagnostics, None);
     }
 }
 

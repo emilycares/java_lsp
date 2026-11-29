@@ -13,11 +13,18 @@ pub enum CompileError {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub enum Source {
+    Javac,
+    JavaLsp,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct CompileErrorMessage {
     pub path: String,
     pub message: String,
     pub row: usize,
     pub col: usize,
+    pub source: Source,
 }
 
 pub fn maven_compile_java_file(
@@ -80,6 +87,7 @@ pub fn parse_compile_errors(input: &str) -> Vec<CompileErrorMessage> {
                         row,
                         col,
                         message: message.trim().to_string(),
+                        source: Source::Javac,
                     });
                     continue;
                 }
@@ -88,6 +96,7 @@ pub fn parse_compile_errors(input: &str) -> Vec<CompileErrorMessage> {
                     row,
                     col: 0,
                     message: message.trim().to_string(),
+                    source: Source::Javac,
                 });
             }
         }
@@ -123,12 +132,14 @@ src/main/java/org/acme/GreetingResource.java:15: error: > or ',' expected
                     message: "> or ',' expected",
                     row: 15,
                     col: 45,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "src/main/java/org/acme/GreetingResource.java",
                     message: "> or ',' expected",
                     row: 15,
                     col: 45,
+                    source: Javac,
                 },
             ]
         "#]];
@@ -150,6 +161,7 @@ src/main/java/org/acme/GreetingResource.java:15: error: > or ',' expected
                     message: "> or ',' expected",
                     row: 16,
                     col: 38,
+                    source: Javac,
                 },
             ]
         "#]];
@@ -177,12 +189,14 @@ src/main/java/org/acme/GreetingResource.java:15: error: > or ',' expected
                     message: "cannot find symbol",
                     row: 27,
                     col: 40,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "/home/emily/Documents/java/getting-started/src/main/java/org/acme/GreetingResource.java",
                     message: "cannot find symbol",
                     row: 42,
                     col: 66,
+                    source: Javac,
                 },
             ]
         "#]];

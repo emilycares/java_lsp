@@ -18,3 +18,4 @@ maven.workspace = true
 gradle.workspace = true
 tokio.workspace = true
 dto.workspace = true
+editorconfig.workspace = true

@@ -27,6 +27,7 @@ pub struct Document {
     pub rope: Rope,
     pub ast: AstFile,
     pub path: PathBuf,
+    pub version: Option<i32>,
 }
 
 #[derive(Debug)]
@@ -58,6 +59,7 @@ impl Document {
             rope: Rope::default(),
             ast: AstFile { top: Vec::new() },
             path,
+            version: None,
         };
         let text = str::from_utf8(&bytes).map_err(DocumentError::Utf8)?;
         o.rope = Rope::from_str(text);
@@ -71,6 +73,7 @@ impl Document {
             rope,
             ast: AstFile { top: Vec::new() },
             path,
+            version: None,
         };
 
         o.reparse(text.as_bytes())?;
@@ -83,6 +86,7 @@ impl Document {
         text: &str,
         path: PathBuf,
         key: &NuVec,
+        file_version: Option<i32>,
         document_map: &Arc<RwLock<HashMap<NuVec, Self>>>,
     ) -> Result<(), DocumentError> {
         let rope = Rope::from_str(text);
@@ -90,6 +94,7 @@ impl Document {
             rope,
             ast: AstFile { top: Vec::new() },
             path,
+            version: file_version,
         };
 
         match o.reparse(text.as_bytes()) {
@@ -233,10 +238,11 @@ pub fn get_class_path(ast: &AstFile) -> Option<NuVec> {
 pub fn open_document(
     key: &NuVec,
     content: &str,
+    file_version: Option<i32>,
     document_map: &Arc<RwLock<HashMap<NuVec, Document>>>,
 ) -> Result<(), DocumentError> {
     let path = path_without_subclass(key);
-    Document::setup_insert(content, path, key, document_map)?;
+    Document::setup_insert(content, path, key, file_version, document_map)?;
     Ok(())
 }
 pub fn read_document_or_open_class(

@@ -22,7 +22,10 @@ use lsp_types::{
     },
 };
 
-use common::{COMMAND_CMD, COMMAND_RELOAD_DEPENDENCIES, COMMAND_UPDATE_DEPENDENCIES};
+use common::{
+    COMMAND_CMD, COMMAND_RELOAD_DEPENDENCIES, COMMAND_TOGGLE_AUTOCOMPILE,
+    COMMAND_UPDATE_DEPENDENCIES,
+};
 use lsp_server::{Message, RequestId, Response, ResponseError};
 use serde_json::{Value, from_value, to_value};
 
@@ -33,6 +36,7 @@ pub fn get_server_capabilities(config: &Configuration) -> ServerCapabilities {
     let mut commands = vec![
         COMMAND_RELOAD_DEPENDENCIES.to_owned(),
         COMMAND_UPDATE_DEPENDENCIES.to_owned(),
+        COMMAND_TOGGLE_AUTOCOMPILE.to_owned(),
     ];
     if !config.editor_runs_commands {
         commands.push(COMMAND_CMD.to_owned());
@@ -106,7 +110,9 @@ pub fn get_server_capabilities(config: &Configuration) -> ServerCapabilities {
         ..Default::default()
     }
 }
-pub fn route(backend: &Backend) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
+pub fn route(
+    backend: &mut Backend,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
     while let Ok(msg) = backend.connection.receiver.recv() {
         match msg {
             Message::Request(req) => {

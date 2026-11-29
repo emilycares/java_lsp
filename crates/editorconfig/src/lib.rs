@@ -1,6 +1,6 @@
 use std::{env::current_dir, fs::read_to_string, path::Path};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct EditorConfig {
     pub indent_size: Option<usize>,
     pub indent_style: Option<IndentStyle>,
@@ -48,13 +48,13 @@ impl Default for EditorConfigFilled {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum IndentStyle {
     Space,
     Tab,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum EndOfLine {
     LF,
     CRLF,

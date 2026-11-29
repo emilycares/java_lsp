@@ -19130,9 +19130,11 @@ fn import_with_module_in_name() {
 
 #[test]
 fn top_level_function() {
-    let content = br#"void main() {
-        System.out.println("Hey");
-    }"#;
+    let content = br#"
+        void main() {
+            System.out.println("Hey");
+        }
+    "#;
     let tokens = lexer::lex(content).unwrap();
     let parsed = parse_file(&tokens);
     parsed.print_err(content, &tokens);
@@ -19143,36 +19145,36 @@ fn top_level_function() {
                 Method(
                     AstClassMethod {
                         range: AstRange {
-                            start: AstPoint { 0:0 },
-                            end: AstPoint { 2:5 },
+                            start: AstPoint { 1:8 },
+                            end: AstPoint { 3:9 },
                         },
                         header: AstMethodHeader {
                             range: AstRange {
-                                start: AstPoint { 0:0 },
-                                end: AstPoint { 0:11 },
+                                start: AstPoint { 1:8 },
+                                end: AstPoint { 1:19 },
                             },
                             availability: AstAvailability(
                                 0x0,
                             ),
                             name: AstIdentifier {
                                 range: AstRange {
-                                    start: AstPoint { 0:5 },
-                                    end: AstPoint { 0:9 },
+                                    start: AstPoint { 1:13 },
+                                    end: AstPoint { 1:17 },
                                 },
                                 value: "main",
                             },
                             jtype: AstJType {
                                 annotated: [],
                                 range: AstRange {
-                                    start: AstPoint { 0:0 },
-                                    end: AstPoint { 0:4 },
+                                    start: AstPoint { 1:8 },
+                                    end: AstPoint { 1:12 },
                                 },
                                 value: Void,
                             },
                             parameters: AstMethodParameters {
                                 range: AstRange {
-                                    start: AstPoint { 0:9 },
-                                    end: AstPoint { 0:11 },
+                                    start: AstPoint { 1:17 },
+                                    end: AstPoint { 1:19 },
                                 },
                                 parameters: [],
                             },
@@ -19184,29 +19186,29 @@ fn top_level_function() {
                         block: Some(
                             AstBlock {
                                 range: AstRange {
-                                    start: AstPoint { 0:12 },
-                                    end: AstPoint { 2:5 },
+                                    start: AstPoint { 1:20 },
+                                    end: AstPoint { 3:9 },
                                 },
                                 entries: [
                                     Expression(
                                         AstBlockExpression {
                                             range: AstRange {
-                                                start: AstPoint { 1:8 },
-                                                end: AstPoint { 1:34 },
+                                                start: AstPoint { 2:12 },
+                                                end: AstPoint { 2:38 },
                                             },
                                             value: [
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:8 },
-                                                            end: AstPoint { 1:14 },
+                                                            start: AstPoint { 2:12 },
+                                                            end: AstPoint { 2:18 },
                                                         },
                                                         ident: Some(
                                                             Identifier(
                                                                 AstIdentifier {
                                                                     range: AstRange {
-                                                                        start: AstPoint { 1:8 },
-                                                                        end: AstPoint { 1:14 },
+                                                                        start: AstPoint { 2:12 },
+                                                                        end: AstPoint { 2:18 },
                                                                     },
                                                                     value: "System",
                                                                 },
@@ -19219,15 +19221,15 @@ fn top_level_function() {
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:14 },
-                                                            end: AstPoint { 1:15 },
+                                                            start: AstPoint { 2:18 },
+                                                            end: AstPoint { 2:19 },
                                                         },
                                                         ident: None,
                                                         values: None,
                                                         operator: Dot(
                                                             AstRange {
-                                                                start: AstPoint { 1:14 },
-                                                                end: AstPoint { 1:15 },
+                                                                start: AstPoint { 2:18 },
+                                                                end: AstPoint { 2:19 },
                                                             },
                                                         ),
                                                     },
@@ -19235,15 +19237,15 @@ fn top_level_function() {
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:15 },
-                                                            end: AstPoint { 1:18 },
+                                                            start: AstPoint { 2:19 },
+                                                            end: AstPoint { 2:22 },
                                                         },
                                                         ident: Some(
                                                             Identifier(
                                                                 AstIdentifier {
                                                                     range: AstRange {
-                                                                        start: AstPoint { 1:15 },
-                                                                        end: AstPoint { 1:18 },
+                                                                        start: AstPoint { 2:19 },
+                                                                        end: AstPoint { 2:22 },
                                                                     },
                                                                     value: "out",
                                                                 },
@@ -19256,15 +19258,15 @@ fn top_level_function() {
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:18 },
-                                                            end: AstPoint { 1:19 },
+                                                            start: AstPoint { 2:22 },
+                                                            end: AstPoint { 2:23 },
                                                         },
                                                         ident: None,
                                                         values: None,
                                                         operator: Dot(
                                                             AstRange {
-                                                                start: AstPoint { 1:18 },
-                                                                end: AstPoint { 1:19 },
+                                                                start: AstPoint { 2:22 },
+                                                                end: AstPoint { 2:23 },
                                                             },
                                                         ),
                                                     },
@@ -19272,15 +19274,15 @@ fn top_level_function() {
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:19 },
-                                                            end: AstPoint { 1:26 },
+                                                            start: AstPoint { 2:23 },
+                                                            end: AstPoint { 2:30 },
                                                         },
                                                         ident: Some(
                                                             Identifier(
                                                                 AstIdentifier {
                                                                     range: AstRange {
-                                                                        start: AstPoint { 1:19 },
-                                                                        end: AstPoint { 1:26 },
+                                                                        start: AstPoint { 2:23 },
+                                                                        end: AstPoint { 2:30 },
                                                                     },
                                                                     value: "println",
                                                                 },
@@ -19293,30 +19295,30 @@ fn top_level_function() {
                                                 Base(
                                                     AstBaseExpression {
                                                         range: AstRange {
-                                                            start: AstPoint { 1:26 },
-                                                            end: AstPoint { 1:33 },
+                                                            start: AstPoint { 2:30 },
+                                                            end: AstPoint { 2:37 },
                                                         },
                                                         ident: None,
                                                         values: Some(
                                                             AstValues {
                                                                 range: AstRange {
-                                                                    start: AstPoint { 1:26 },
-                                                                    end: AstPoint { 1:33 },
+                                                                    start: AstPoint { 2:30 },
+                                                                    end: AstPoint { 2:37 },
                                                                 },
                                                                 values: [
                                                                     [
                                                                         Base(
                                                                             AstBaseExpression {
                                                                                 range: AstRange {
-                                                                                    start: AstPoint { 1:31 },
-                                                                                    end: AstPoint { 1:34 },
+                                                                                    start: AstPoint { 2:35 },
+                                                                                    end: AstPoint { 2:38 },
                                                                                 },
                                                                                 ident: Some(
                                                                                     Nuget(
                                                                                         StringLiteral {
                                                                                             range: AstRange {
-                                                                                                start: AstPoint { 1:31 },
-                                                                                                end: AstPoint { 1:27 },
+                                                                                                start: AstPoint { 2:35 },
+                                                                                                end: AstPoint { 2:31 },
                                                                                             },
                                                                                             value: "Hey",
                                                                                         },
@@ -19350,14 +19352,13 @@ fn top_level_function() {
 #[test]
 fn method_inner_class() {
     let content = br#"
-    public static Logger getLogger() {
+        public static Logger getLogger() {
+            class Holder {
+                private static final Logger LOGGER = null;
+            }
 
-        class Holder {
-            private static final Logger LOGGER = null;
+            return Holder.LOGGER;
         }
-
-        return Holder.LOGGER;
-    }
     "#;
     let tokens = lexer::lex(content).unwrap();
     let parsed = parse_file(&tokens);
@@ -19369,35 +19370,35 @@ fn method_inner_class() {
                 Method(
                     AstClassMethod {
                         range: AstRange {
-                            start: AstPoint { 1:4 },
-                            end: AstPoint { 8:5 },
+                            start: AstPoint { 1:8 },
+                            end: AstPoint { 7:9 },
                         },
                         header: AstMethodHeader {
                             range: AstRange {
-                                start: AstPoint { 1:4 },
-                                end: AstPoint { 1:36 },
+                                start: AstPoint { 1:8 },
+                                end: AstPoint { 1:40 },
                             },
                             availability: AstAvailability(
                                 Public | Static,
                             ),
                             name: AstIdentifier {
                                 range: AstRange {
-                                    start: AstPoint { 1:25 },
-                                    end: AstPoint { 1:34 },
+                                    start: AstPoint { 1:29 },
+                                    end: AstPoint { 1:38 },
                                 },
                                 value: "getLogger",
                             },
                             jtype: AstJType {
                                 annotated: [],
                                 range: AstRange {
-                                    start: AstPoint { 1:18 },
-                                    end: AstPoint { 1:24 },
+                                    start: AstPoint { 1:22 },
+                                    end: AstPoint { 1:28 },
                                 },
                                 value: Class(
                                     AstIdentifier {
                                         range: AstRange {
-                                            start: AstPoint { 1:18 },
-                                            end: AstPoint { 1:24 },
+                                            start: AstPoint { 1:22 },
+                                            end: AstPoint { 1:28 },
                                         },
                                         value: "Logger",
                                     },
@@ -19405,8 +19406,8 @@ fn method_inner_class() {
                             },
                             parameters: AstMethodParameters {
                                 range: AstRange {
-                                    start: AstPoint { 1:34 },
-                                    end: AstPoint { 1:36 },
+                                    start: AstPoint { 1:38 },
+                                    end: AstPoint { 1:40 },
                                 },
                                 parameters: [],
                             },
@@ -19418,16 +19419,16 @@ fn method_inner_class() {
                         block: Some(
                             AstBlock {
                                 range: AstRange {
-                                    start: AstPoint { 1:37 },
-                                    end: AstPoint { 8:5 },
+                                    start: AstPoint { 1:41 },
+                                    end: AstPoint { 7:9 },
                                 },
                                 entries: [
                                     Thing(
                                         Class(
                                             AstClass {
                                                 range: AstRange {
-                                                    start: AstPoint { 3:8 },
-                                                    end: AstPoint { 5:9 },
+                                                    start: AstPoint { 2:12 },
+                                                    end: AstPoint { 4:13 },
                                                 },
                                                 availability: AstAvailability(
                                                     0x0,
@@ -19438,8 +19439,8 @@ fn method_inner_class() {
                                                 annotated: [],
                                                 name: AstIdentifier {
                                                     range: AstRange {
-                                                        start: AstPoint { 3:14 },
-                                                        end: AstPoint { 3:20 },
+                                                        start: AstPoint { 2:18 },
+                                                        end: AstPoint { 2:24 },
                                                     },
                                                     value: "Holder",
                                                 },
@@ -19449,14 +19450,14 @@ fn method_inner_class() {
                                                 permits: [],
                                                 block: AstClassBlock {
                                                     range: AstRange {
-                                                        start: AstPoint { 3:21 },
-                                                        end: AstPoint { 5:9 },
+                                                        start: AstPoint { 2:25 },
+                                                        end: AstPoint { 4:13 },
                                                     },
                                                     variables: [
                                                         AstClassVariable {
                                                             range: AstRange {
-                                                                start: AstPoint { 4:12 },
-                                                                end: AstPoint { 4:53 },
+                                                                start: AstPoint { 3:16 },
+                                                                end: AstPoint { 3:57 },
                                                             },
                                                             availability: AstAvailability(
                                                                 Final | Static | Private,
@@ -19464,22 +19465,22 @@ fn method_inner_class() {
                                                             annotated: [],
                                                             name: AstIdentifier {
                                                                 range: AstRange {
-                                                                    start: AstPoint { 4:40 },
-                                                                    end: AstPoint { 4:46 },
+                                                                    start: AstPoint { 3:44 },
+                                                                    end: AstPoint { 3:50 },
                                                                 },
                                                                 value: "LOGGER",
                                                             },
                                                             jtype: AstJType {
                                                                 annotated: [],
                                                                 range: AstRange {
-                                                                    start: AstPoint { 4:33 },
-                                                                    end: AstPoint { 4:39 },
+                                                                    start: AstPoint { 3:37 },
+                                                                    end: AstPoint { 3:43 },
                                                                 },
                                                                 value: Class(
                                                                     AstIdentifier {
                                                                         range: AstRange {
-                                                                            start: AstPoint { 4:33 },
-                                                                            end: AstPoint { 4:39 },
+                                                                            start: AstPoint { 3:37 },
+                                                                            end: AstPoint { 3:43 },
                                                                         },
                                                                         value: "Logger",
                                                                     },
@@ -19490,15 +19491,15 @@ fn method_inner_class() {
                                                                     Base(
                                                                         AstBaseExpression {
                                                                             range: AstRange {
-                                                                                start: AstPoint { 4:49 },
-                                                                                end: AstPoint { 4:53 },
+                                                                                start: AstPoint { 3:53 },
+                                                                                end: AstPoint { 3:57 },
                                                                             },
                                                                             ident: Some(
                                                                                 Identifier(
                                                                                     AstIdentifier {
                                                                                         range: AstRange {
-                                                                                            start: AstPoint { 4:49 },
-                                                                                            end: AstPoint { 4:53 },
+                                                                                            start: AstPoint { 3:53 },
+                                                                                            end: AstPoint { 3:57 },
                                                                                         },
                                                                                         value: "null",
                                                                                     },
@@ -19527,23 +19528,23 @@ fn method_inner_class() {
                                     Return(
                                         AstBlockReturn {
                                             range: AstRange {
-                                                start: AstPoint { 7:8 },
-                                                end: AstPoint { 7:29 },
+                                                start: AstPoint { 6:12 },
+                                                end: AstPoint { 6:33 },
                                             },
                                             expression: Some(
                                                 [
                                                     Base(
                                                         AstBaseExpression {
                                                             range: AstRange {
-                                                                start: AstPoint { 7:15 },
-                                                                end: AstPoint { 7:21 },
+                                                                start: AstPoint { 6:19 },
+                                                                end: AstPoint { 6:25 },
                                                             },
                                                             ident: Some(
                                                                 Identifier(
                                                                     AstIdentifier {
                                                                         range: AstRange {
-                                                                            start: AstPoint { 7:15 },
-                                                                            end: AstPoint { 7:21 },
+                                                                            start: AstPoint { 6:19 },
+                                                                            end: AstPoint { 6:25 },
                                                                         },
                                                                         value: "Holder",
                                                                     },
@@ -19556,15 +19557,15 @@ fn method_inner_class() {
                                                     Base(
                                                         AstBaseExpression {
                                                             range: AstRange {
-                                                                start: AstPoint { 7:21 },
-                                                                end: AstPoint { 7:22 },
+                                                                start: AstPoint { 6:25 },
+                                                                end: AstPoint { 6:26 },
                                                             },
                                                             ident: None,
                                                             values: None,
                                                             operator: Dot(
                                                                 AstRange {
-                                                                    start: AstPoint { 7:21 },
-                                                                    end: AstPoint { 7:22 },
+                                                                    start: AstPoint { 6:25 },
+                                                                    end: AstPoint { 6:26 },
                                                                 },
                                                             ),
                                                         },
@@ -19572,15 +19573,15 @@ fn method_inner_class() {
                                                     Base(
                                                         AstBaseExpression {
                                                             range: AstRange {
-                                                                start: AstPoint { 7:22 },
-                                                                end: AstPoint { 7:28 },
+                                                                start: AstPoint { 6:26 },
+                                                                end: AstPoint { 6:32 },
                                                             },
                                                             ident: Some(
                                                                 Identifier(
                                                                     AstIdentifier {
                                                                         range: AstRange {
-                                                                            start: AstPoint { 7:22 },
-                                                                            end: AstPoint { 7:28 },
+                                                                            start: AstPoint { 6:26 },
+                                                                            end: AstPoint { 6:32 },
                                                                         },
                                                                         value: "LOGGER",
                                                                     },

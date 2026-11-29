@@ -44,12 +44,14 @@ mod tests {
                     message: "illegal start of type",
                     row: 4,
                     col: 2,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "/home/emily/tmp/vanilla-gradle/app/src/main/java/org/example/App.java",
                     message: "';' expected",
                     row: 4,
                     col: 19,
+                    source: Javac,
                 },
             ]
         "#]];
@@ -91,24 +93,28 @@ Execution failed for task ':compileTestJava'.
                     message: "class TestOptionsAA is public, should be declared in a file named TestOptionsAA.java",
                     row: 25,
                     col: 9,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "/home/emily/tmp/java-test/toolarium-icap-client/src/test/java/com/github/toolarium/icap/client/TestOptions.java",
                     message: "cannot find symbol",
                     row: 25,
                     col: 37,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "/home/emily/tmp/java-test/toolarium-icap-client/src/test/java/com/github/toolarium/icap/client/TestOptions.java",
                     message: "cannot find symbol",
                     row: 34,
                     col: 70,
+                    source: Javac,
                 },
                 CompileErrorMessage {
                     path: "/home/emily/tmp/java-test/toolarium-icap-client/src/test/java/com/github/toolarium/icap/client/TestOptions.java",
                     message: "cannot find symbol",
                     row: 53,
                     col: 79,
+                    source: Javac,
                 },
             ]
         "#]];

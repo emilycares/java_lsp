@@ -404,6 +404,16 @@ fn write_annotated_list_inline(p: &[AstAnnotated], f: &mut Formatter) {
     }
 }
 
+fn write_annotated_list_inline_no_trailing_space(p: &[AstAnnotated], f: &mut Formatter) {
+    let mut it = p.iter().peekable();
+    while let Some(ann) = it.next() {
+        write_annotation(ann, f);
+        if it.peek().is_some() {
+            f.buf.push(b' ');
+        }
+    }
+}
+
 fn write_annotation(ann: &AstAnnotated, f: &mut Formatter) {
     f.insert_comments(ann.range.end);
     f.buf.push(b'@');
@@ -2185,7 +2195,7 @@ fn write_annotated_field_value(value: &AstAnnotatedFieldValue, f: &mut Formatter
             write_expression(expr, f);
         }
         AstAnnotatedFieldValue::Annotated(list) => {
-            write_annotated_list(list, f);
+            write_annotated_list_inline_no_trailing_space(list, f);
         }
         AstAnnotatedFieldValue::AstValuesWithAnnotated(ast_values_with_annotated) => {
             write_values_with_annotated(ast_values_with_annotated, f);

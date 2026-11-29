@@ -82,7 +82,7 @@ pub fn main(
             return Err(e.into());
         }
     };
-    main_loop(&backend, path, progress)?;
+    main_loop(backend, path, progress)?;
     eprintln!("main_loop end");
     // io_threads.join()?;
 
@@ -108,7 +108,7 @@ fn initialize(backend: &mut Backend) -> Result<Option<ProgressToken>, ProtocolEr
 }
 
 fn main_loop(
-    backend: &Backend,
+    mut backend: Backend,
     path: OsString,
     progress: Option<ProgressToken>,
 ) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
@@ -128,6 +128,6 @@ fn main_loop(
         )
         .await;
     });
-    router::route(backend)?;
+    router::route(&mut backend)?;
     Ok(())
 }

@@ -9,7 +9,10 @@ use call_chain::get_call_chain;
 use code_action::{self, CodeActionContext};
 use code_lens::{self, CodeLensError};
 use command::{self, reload_gradle_project, reload_maven_project};
-use common::{COMMAND_CMD, COMMAND_RELOAD_DEPENDENCIES, COMMAND_UPDATE_DEPENDENCIES};
+use common::{
+    COMMAND_CMD, COMMAND_RELOAD_DEPENDENCIES, COMMAND_TOGGLE_AUTOCOMPILE,
+    COMMAND_UPDATE_DEPENDENCIES,
+};
 use common::{TaskProgress, project_kind::ProjectKind};
 use compile::CompileErrorMessage;
 use config::{Configuration, FormatterConfig};
@@ -72,12 +75,11 @@ impl Backend {
         }
     }
 
-    fn compile(&self, path: &str, uri: &Uri) -> Option<Vec<CompileErrorMessage>> {
+    fn compile(path: &str, project: &Project) -> Option<Vec<CompileErrorMessage>> {
         let cache_dir = &common::CACHE_DIR;
         if path.starts_with(cache_dir.as_str()) {
             return None;
         }
-        let project = self.get_project(uri)?;
         match &project.kind {
             ProjectKind::Maven { executable } => {
                 match maven::compile::generate_classpath(executable) {
@@ -134,10 +136,12 @@ impl Backend {
                     } else {
                         let errs: Vec<Diagnostic> =
                             errs.iter().map(compile_error_to_diagnostic).collect();
-                        send_diagnostic(&self.connection.clone(), uri, errs);
+                        // When not current file then we don't know the version
+                        send_diagnostic(&self.connection.clone(), uri, errs, None);
                     }
                 } else {
-                    send_diagnostic(&self.connection.clone(), uri, vec![]);
+                    // When not current file then we don't know the version
+                    send_diagnostic(&self.connection.clone(), uri, vec![], None);
                 }
             }
         }
@@ -225,7 +229,12 @@ impl Backend {
                 &mut current_file_diagnostics,
             );
         }
-        match open_document(&dk, &params.text_document.text, &self.document_map) {
+        match open_document(
+            &dk,
+            &params.text_document.text,
+            Some(params.text_document.version),
+            &self.document_map,
+        ) {
             Ok(()) => {}
             Err(DocumentError::Diagnostic(diag)) => {
                 current_file_diagnostics.push(*diag);
@@ -238,6 +247,7 @@ impl Backend {
             &self.connection,
             params.text_document.uri.clone(),
             current_file_diagnostics,
+            Some(params.text_document.version),
         );
     }
     pub fn did_close(&self, params: &DidCloseTextDocumentParams) {
@@ -271,10 +281,12 @@ impl Backend {
         {
             errors.push(*diag);
         }
+        document.version = Some(params.text_document.version);
         send_diagnostic(
             &self.connection.clone(),
             params.text_document.uri.clone(),
             errors,
+            document.version,
         );
     }
 
@@ -284,13 +296,6 @@ impl Backend {
             return;
         }
         let mut current_file_diagnostics = Vec::new();
-        if self.config.auto_compile {
-            self.compile_project_file(
-                &params.text_document.uri,
-                dk.to_str(),
-                &mut current_file_diagnostics,
-            );
-        }
 
         let Ok(dm) = self.document_map.read() else {
             eprintln!("document_map mutex poisoned");
@@ -300,6 +305,13 @@ impl Backend {
             eprintln!("on_change document not found");
             return;
         };
+        if self.config.auto_compile {
+            self.compile_project_file(
+                &params.text_document.uri,
+                dk.to_str(),
+                &mut current_file_diagnostics,
+            );
+        }
         if let Err(DocumentError::Diagnostic(diag)) = document.reparse_no_change() {
             current_file_diagnostics.push(*diag);
         }
@@ -319,6 +331,7 @@ impl Backend {
             &self.connection,
             params.text_document.uri.clone(),
             current_file_diagnostics,
+            document.version,
         );
     }
 
@@ -332,7 +345,10 @@ impl Backend {
         path_str: &str,
         current_file_diagnostics: &mut Vec<Diagnostic>,
     ) {
-        if let Some(errors) = self.compile(path_str, uri) {
+        let Some(project) = self.get_project(uri) else {
+            return;
+        };
+        if let Some(errors) = Self::compile(path_str, &project) {
             current_file_diagnostics.extend(self.publish_compile_errors(errors, uri));
         }
     }
@@ -417,9 +433,7 @@ impl Backend {
         document.reparse_no_change().ok()?;
 
         let editorconfig = if let Some(project) = self.get_project(uri) {
-            let mut editorconfig =
-                editorconfig::load_project_editor_config(&PathBuf::from(project.dir))
-                    .unwrap_or_default();
+            let mut editorconfig = project.editorconfig;
             if options.insert_spaces {
                 if editorconfig.indent_style.is_none() {
                     editorconfig.indent_style = Some(IndentStyle::Space);
@@ -787,7 +801,7 @@ impl Backend {
     }
 
     #[must_use]
-    pub fn execute_command(&self, params: ExecuteCommandParams) -> Option<Value> {
+    pub fn execute_command(&mut self, params: ExecuteCommandParams) -> Option<Value> {
         let progress = params.work_done_progress_params.work_done_token;
         match params.command.as_str() {
             COMMAND_RELOAD_DEPENDENCIES => command::reload_dependencies(
@@ -809,6 +823,10 @@ impl Backend {
                 if let Err(e) = command::cmd(&self.connection, &params.arguments, progress) {
                     eprintln!("Got error in Command: {e:?}");
                 }
+                None
+            }
+            COMMAND_TOGGLE_AUTOCOMPILE => {
+                self.config.auto_compile = !self.config.auto_compile;
                 None
             }
             u => {
@@ -1125,7 +1143,10 @@ fn compile_error_to_diagnostic(e: &CompileErrorMessage) -> Diagnostic {
         Range::new(p, p),
         Some(DiagnosticSeverity::ERROR),
         None,
-        Some(String::from(SERVER_NAME)),
+        Some(match e.source {
+            compile::Source::Javac => "javac".to_string(),
+            compile::Source::JavaLsp => SERVER_NAME.to_string(),
+        }),
         e.message.clone(),
         None,
         None,

@@ -329,7 +329,7 @@ fn diag(message: String, found: &PositionToken) -> Diagnostic {
         range,
         Some(DiagnosticSeverity::ERROR),
         None,
-        None,
+        Some(SERVER_NAME.to_string()),
         message,
         None,
         None,
@@ -465,11 +465,16 @@ pub fn open_log(con: &Connection, path: &NuVec) {
     }
 }
 
-pub fn send_diagnostic(con: &Arc<Connection>, uri: Uri, diagnostics: Vec<Diagnostic>) {
+pub fn send_diagnostic(
+    con: &Arc<Connection>,
+    uri: Uri,
+    diagnostics: Vec<Diagnostic>,
+    file_version: Option<i32>,
+) {
     if let Ok(params) = serde_json::to_value(PublishDiagnosticsParams {
         uri,
         diagnostics,
-        version: None,
+        version: file_version,
     }) {
         let _ = con
             .sender
