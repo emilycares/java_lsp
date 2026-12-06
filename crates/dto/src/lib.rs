@@ -3,7 +3,7 @@ use std::{fmt::Display, path::MAIN_SEPARATOR};
 use bitflags::bitflags;
 use my_string::{NuVec, NuVecBuilder};
 
-pub const CFC_VERSION: usize = 21;
+pub const CFC_VERSION: usize = 22;
 
 #[derive(Debug)]
 pub enum ClassParserError {
@@ -207,6 +207,7 @@ pub enum JType {
     Short,
     Boolean,
     Wildcard,
+    Lambda,
     Class(NuVec),
     ClassOrPackage(NuVec),
     Array(Box<Self>),
@@ -237,6 +238,7 @@ impl JType {
             JType::Boolean => NuVec::new_static(b"boolean"),
             JType::Wildcard => NuVec::new_static(b"?"),
             JType::Var => NuVec::new_static(b"var"),
+            JType::Lambda => NuVec::new_static(b"->"),
             JType::Class(nu_vec) | JType::ClassOrPackage(nu_vec) => class_name_hover(nu_vec),
             JType::Array(jtype) => {
                 let mut b = NuVecBuilder::new();
@@ -297,6 +299,7 @@ impl Display for JType {
             Self::Short => write!(f, "short"),
             Self::Boolean => write!(f, "boolean"),
             Self::Wildcard => write!(f, "?"),
+            Self::Lambda => write!(f, "->"),
             Self::Class(c) | Self::ClassOrPackage(c) => {
                 if c.starts_with(b"java.lang.") {
                     return write!(f, "{}", c.trim_start_matches(b"java.lang."));

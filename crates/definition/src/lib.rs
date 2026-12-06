@@ -205,7 +205,7 @@ pub fn call_chain_definition(
             }
             Err(DefinitionError::NotAnArray)
         }
-        None => Err(DefinitionError::ValidatedItemDoesNotExists),
+        Some(CallItem::Lambda { .. }) | None => Err(DefinitionError::ValidatedItemDoesNotExists),
     }
 }
 

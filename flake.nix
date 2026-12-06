@@ -2,7 +2,7 @@
   description = "java_lsp";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     crane.url = "github:ipetkov/crane";
     flake-utils.url = "github:numtide/flake-utils";
     rust-overlay = {
@@ -36,7 +36,7 @@
 
         craneLib = (crane.mkLib pkgs).overrideToolchain (
           p:
-          p.rust-bin.stable."1.100.0".default.override {
+          p.rust-bin.stable."1.100.1".default.override {
             extensions = [
               "rust-src"
               "rust-analyzer"
@@ -63,7 +63,7 @@
           buildInputs = [
             # Add additional build inputs here
           ]
-          ++ lib.optionals pkgs.stdenv.isDarwin [
+          ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
             # Additional darwin specific inputs can be set here
             pkgs.libiconv
           ];
@@ -238,9 +238,9 @@
                 pnpm
                 nodejs
               ]
-              ++ (lib.optional (stdenv.isx86_64 && stdenv.isLinux) cargo-tarpaulin)
-              ++ (lib.optional stdenv.isLinux lldb)
-              ++ (lib.optional stdenv.isDarwin darwin.apple_sdk.frameworks.CoreFoundation);
+              ++ (lib.optional (stdenv.hostPlatform.isx86_64 && stdenv.hostPlatform.isLinux) cargo-tarpaulin)
+              ++ (lib.optional stdenv.hostPlatform.isLinux lldb)
+              ++ (lib.optional stdenv.hostPlatform.isDarwin darwin.apple_sdk.frameworks.CoreFoundation);
           };
           check_jdk = craneLib.devShell {
             # Inherit inputs from checks.

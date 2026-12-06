@@ -52,7 +52,7 @@ members = [
     "crates/inlay_hint",
     "crates/folding_range",
     "crates/code_lens",
-    "crates/command",
+    "crates/command", 
     "crates/project",
     "crates/signature",
     "crates/references",

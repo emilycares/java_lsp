@@ -128,6 +128,13 @@ pub fn call_chain_hover(
         Err(e) => Err(HoverError::Tyres(e)),
     }?;
     match el {
+        CallItem::Lambda { range } => {
+            let mut o = NuVecBuilder::new();
+            o.pusha(b"->");
+            let value = o.finish();
+            let range = to_lsp_range(range).map_err(HoverError::ToLspRange)?;
+            Ok(hover_java(value.to_string(), range, plaintext_hover))
+        }
         CallItem::MethodCall { name, args, range } => {
             let args_len = args.len();
             let methods: Vec<Method> = resolve_state

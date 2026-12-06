@@ -518,6 +518,10 @@ fn call_chain_op(
     return_value: bool,
 ) -> Result<ResolveState, TyresError> {
     match item {
+        CallItem::Lambda { .. } => Ok(ResolveState {
+            class: Class::default(),
+            jtype: JType::Lambda,
+        }),
         CallItem::MethodCall {
             name,
             args,
@@ -682,6 +686,10 @@ fn call_chain_op_self(
     resolve_argument: bool,
 ) -> Result<ResolveState, TyresError> {
     match item {
+        CallItem::Lambda { .. } => Ok(ResolveState {
+            class: Class::default(),
+            jtype: JType::Lambda,
+        }),
         CallItem::MethodCall {
             name,
             args,
@@ -807,6 +815,10 @@ pub fn resolve_jtype_with_generic(
     class_map: &Arc<RwLock<HashMap<NuVec, Class>>>,
 ) -> Result<ResolveState, TyresError> {
     match jtype {
+        JType::Lambda => Ok(ResolveState {
+            class: Class::default(),
+            jtype: JType::Lambda,
+        }),
         JType::Void => Ok(ResolveState {
             jtype: jtype.clone(),
             class: Class {

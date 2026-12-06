@@ -63,6 +63,9 @@ pub enum CallItem {
     ArrayAccess {
         range: AstRange,
     },
+    Lambda {
+        range: AstRange,
+    },
 }
 
 impl CallItem {
@@ -77,6 +80,7 @@ impl CallItem {
             | Self::ClassGeneric { range, .. }
             | Self::ClassOrVariable { range, .. }
             | Self::ArrayAccess { range }
+            | Self::Lambda { range }
             | Self::ArgumentList {
                 prev: _,
                 active_param: _,
@@ -578,6 +582,7 @@ pub fn validate(call_chain: &[CallItem], point: &AstPoint) -> (usize, Vec<CallIt
             | CallItem::ClassOrVariable { range, .. }
             | CallItem::ArrayAccess { range }
             | CallItem::ClassGeneric { range, .. }
+            | CallItem::Lambda { range, .. }
             | CallItem::Class { range, .. } => range.is_in_range(point),
             CallItem::ArgumentList {
                 prev,
@@ -954,6 +959,11 @@ pub fn cc_expr(
     match ex {
         AstExpressionKind::Base(_) => {}
         AstExpressionKind::Lambda(ast_lambda) => {
+            if ast_lambda.parameters.range.is_in_range(point) {
+                out.push(CallItem::Lambda {
+                    range: ast_lambda.parameters.range,
+                });
+            }
             if ast_lambda.range.is_in_range(point) {
                 out.clear();
                 match &ast_lambda.rhs {

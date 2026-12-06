@@ -196,6 +196,7 @@ fn get_args(call_chain: &[CallItem]) -> Option<&CallItem> {
         | CallItem::ClassGeneric { .. }
         | CallItem::ClassOrVariable { .. }
         | CallItem::ArrayAccess { .. }
+        | CallItem::Lambda { .. }
         | CallItem::This { .. } => false,
         CallItem::ArgumentList {
             prev: _,

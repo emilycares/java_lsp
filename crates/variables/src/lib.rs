@@ -13,11 +13,12 @@ use ast::{
     range::{GetRange, is_in_range_c},
     types::{
         AstBaseExpression, AstBlock, AstBlockEntry, AstBlockExpression, AstBlockVariable,
-        AstClassConstructor, AstClassMethod, AstDoWhile, AstExpression, AstExpressionKind, AstFile,
-        AstFor, AstForContent, AstForEnhanced, AstIf, AstIfContent, AstInterfaceConstant,
-        AstInterfaceMethod, AstInterfaceMethodDefault, AstJTypeKind, AstLambda, AstLambdaRhs,
-        AstNewRhs, AstPoint, AstSwitch, AstSwitchCaseArrowContent, AstSwitchCaseArrowType,
-        AstSwitchCaseArrowVar, AstThing, AstTopLevel, AstTryCatch, AstWhile, AstWhileContent,
+        AstClassConstructor, AstClassMethod, AstDoWhile, AstExpression, AstExpressionIdentifier,
+        AstExpressionKind, AstFile, AstFor, AstForContent, AstForEnhanced, AstIf, AstIfContent,
+        AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault, AstJTypeKind,
+        AstLambda, AstLambdaRhs, AstNewRhs, AstPoint, AstSwitch, AstSwitchCaseArrowContent,
+        AstSwitchCaseArrowType, AstSwitchCaseArrowVar, AstThing, AstTopLevel, AstTryCatch,
+        AstWhile, AstWhileContent,
     },
 };
 use dto::{Class, ImportUnit, JType};
@@ -387,6 +388,8 @@ fn block_expr(
 
 fn base_expr(
     expr: &AstBaseExpression,
+    outer_expression: &AstExpression,
+    index: usize,
     context: &VariableContext,
     out: &mut Vec<LocalVariable>,
 ) -> Result<(), VariablesError> {
@@ -396,11 +399,102 @@ fn base_expr(
     if let Some(v) = &expr.values
         && !v.values.is_empty()
     {
-        for v in &v.values {
-            expression(v, context, out)?;
+        let mut method_candidates = Vec::new();
+        // resolve method with lambda parameter
+        if v.values
+            .iter()
+            .any(|i| matches!(i.first(), Some(AstExpressionKind::Lambda(_))))
+            && let Some(AstExpressionKind::Base(AstBaseExpression { range, ident, .. })) =
+                outer_expression.get(index.saturating_sub(1))
+            && let Some(ident) = ident
+        {
+            let mut call_chain = Vec::new();
+            let mut point = range.start;
+            point.col -= 1;
+            call_chain::cc_expr(outer_expression, &point, false, &mut call_chain);
+            let resolve_state = match tyres::resolve_call_chain_to_point(
+                &call_chain,
+                out,
+                context.imports,
+                context.class,
+                &context.class_map,
+                &point,
+            ) {
+                Ok(c) => Ok(c),
+                Err(e) => Err(VariablesError::Tyres(e)),
+            }?;
+            method_candidates.extend(
+                resolve_state
+                    .class
+                    .methods
+                    .into_iter()
+                    .filter(|i| match_ident(i.name.as_ref(), ident)),
+            );
+        }
+        for (index, v) in v.values.iter().enumerate() {
+            if let Some(AstExpressionKind::Lambda(lambda)) = v.first() {
+                lambda_tyres(&method_candidates, index, lambda, v, context, out)?;
+            } else {
+                expression(v, context, out)?;
+            }
         }
     }
     Ok(())
+}
+
+fn lambda_tyres(
+    method_candidates: &Vec<dto::Method>,
+    index: usize,
+    lambda: &AstLambda,
+    v: &Vec<AstExpressionKind>,
+    context: &VariableContext<'_>,
+    out: &mut Vec<LocalVariable>,
+) -> Result<(), VariablesError> {
+    for i in method_candidates {
+        if let Some(p) = i.parameters.get(index)
+            && let JType::Class(c) = &p.jtype
+            && let Ok(cm) = context.class_map.read()
+            && let Some(resolved) = cm.get(c)
+            && let Some(method) = resolved.methods.first()
+        {
+            for (mp, lp) in method.parameters.iter().zip(&lambda.parameters.values) {
+                if lp.name.value == "_" {
+                    continue;
+                }
+                let o = LocalVariable {
+                    jtype: lp
+                        .jtype
+                        .as_ref()
+                        .map_or_else(|| mp.jtype.clone(), ast_jtype_ref_to_jtype),
+                    name: lp.name.value.clone(),
+                    range: lp.range,
+                    flags: VarFlags::Computed,
+                };
+                out.push(o);
+            }
+            return match &lambda.rhs {
+                AstLambdaRhs::None => Ok(()),
+                AstLambdaRhs::Block(ast_block) => get_block_vars(ast_block, context, out),
+                AstLambdaRhs::Expr(ast_base_expression) => {
+                    expression(ast_base_expression, context, out)
+                }
+            };
+        }
+    }
+    // Fallback
+    expression(v, context, out)
+}
+
+fn match_ident(name: Option<&NuVec>, ident: &AstExpressionIdentifier) -> bool {
+    let Some(name) = name else {
+        return false;
+    };
+    match ident {
+        AstExpressionIdentifier::Identifier(ast_identifier) => *name == ast_identifier.value,
+        AstExpressionIdentifier::Nuget(_)
+        | AstExpressionIdentifier::ArrayAccess { .. }
+        | AstExpressionIdentifier::EmptyArrayAccess(_) => false,
+    }
 }
 
 fn expression(
@@ -408,10 +502,10 @@ fn expression(
     context: &VariableContext,
     out: &mut Vec<LocalVariable>,
 ) -> Result<(), VariablesError> {
-    for kind in expression {
+    for (index, kind) in expression.iter().enumerate() {
         match kind {
             AstExpressionKind::Base(exp) => {
-                base_expr(exp, context, out)?;
+                base_expr(exp, expression, index, context, out)?;
             }
             AstExpressionKind::Lambda(ast_lambda) => {
                 if is_in_range_c(ast_lambda.range, &context.point) {
@@ -730,7 +824,7 @@ pub mod tests {
     };
 
     use ast::{error::PrintErr, types::AstPoint};
-    use dto::{Access, Class};
+    use dto::{Access, Class, ImportUnit, JType, Method, Parameter};
     use expect_test::expect;
     use my_string::NuVec;
 
@@ -746,22 +840,59 @@ pub mod tests {
                 ..Default::default()
             },
         );
-        // class_map.insert(
-        //     NuVec::new_static(b"java.lang.Thing"),
-        //     Class {
-        //         access: Access::Public,
-        //         name: NuVec::new_static(b"Thing"),
-        //         methods: vec![Method {
-        //             name: Some(NuVec::new_static(b"dothing")),
-        //             parameters: vec![Parameter {
-        //                 name: None,
-        //                 jtype: todo!(),
-        //             }],
-        //             ..Default::default()
-        //         }],
-        //         ..Default::default()
-        //     },
-        // );
+        class_map.insert(
+            NuVec::new_static(b"my.Thing"),
+            Class {
+                access: Access::Public,
+                name: NuVec::new_static(b"Thing"),
+                methods: vec![Method {
+                    name: Some(NuVec::new_static(b"dothing")),
+                    parameters: vec![Parameter {
+                        name: None,
+                        jtype: JType::Class(NuVec::Static(b"java.function.Predicate")),
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.function.Predicate"),
+            Class {
+                class_path: NuVec::new_static(b"java.function.Predicate"),
+                access: Access::Public | Access::Interface | Access::Abstract,
+                name: NuVec::new_static(b"Predicate"),
+                methods: vec![Method {
+                    name: Some(NuVec::new_static(b"test")),
+                    ret: JType::Boolean,
+                    parameters: vec![Parameter {
+                        name: None,
+                        jtype: JType::Generic(
+                            NuVec::Static(b"java.util.List"),
+                            vec![JType::Class(NuVec::Static(b"java.lang.String"))],
+                        ),
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.utli.List"),
+            Class {
+                access: Access::Public,
+                name: NuVec::new_static(b"List"),
+                methods: vec![Method {
+                    name: Some(NuVec::new_static(b"map")),
+                    parameters: vec![Parameter {
+                        name: None,
+                        jtype: JType::Short,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
         Arc::new(RwLock::new(class_map))
     }
 
@@ -1083,6 +1214,7 @@ public class Test {
     fn get_loop_vars_base() {
         let content = b"
 package ch.emilycares;
+import java.util.List;
 public class Test {
     public void hello() {
         List<String> names = List.of(\"a\", \"b\");
@@ -1105,10 +1237,10 @@ public class Test {
         let out = get_vars(
             &ast,
             &VariableContext {
-                point: Some(AstPoint::new(8, 54)),
+                point: Some(AstPoint::new(9, 54)),
                 imports: Default::default(),
                 class: &class,
-                class_map: Arc::default(),
+                class_map: get_class_map(),
             },
         )
         .unwrap();
@@ -1118,8 +1250,8 @@ public class Test {
                     jtype: Void,
                     name: "hello",
                     range: AstRange {
-                        start: AstPoint { 3:4 },
-                        end: AstPoint { 14:5 },
+                        start: AstPoint { 4:4 },
+                        end: AstPoint { 15:5 },
                     },
                     flags: VarFlags(
                         Function,
@@ -1136,8 +1268,8 @@ public class Test {
                     ),
                     name: "names",
                     range: AstRange {
-                        start: AstPoint { 4:8 },
-                        end: AstPoint { 4:46 },
+                        start: AstPoint { 5:8 },
+                        end: AstPoint { 5:46 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1147,8 +1279,8 @@ public class Test {
                     jtype: Int,
                     name: "i",
                     range: AstRange {
-                        start: AstPoint { 5:13 },
-                        end: AstPoint { 5:23 },
+                        start: AstPoint { 6:13 },
+                        end: AstPoint { 6:23 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1160,8 +1292,8 @@ public class Test {
                     ),
                     name: "name",
                     range: AstRange {
-                        start: AstPoint { 6:15 },
-                        end: AstPoint { 6:26 },
+                        start: AstPoint { 7:15 },
+                        end: AstPoint { 7:26 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1171,8 +1303,8 @@ public class Test {
                     jtype: Var,
                     name: "n",
                     range: AstRange {
-                        start: AstPoint { 7:32 },
-                        end: AstPoint { 7:33 },
+                        start: AstPoint { 8:32 },
+                        end: AstPoint { 8:33 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1182,8 +1314,8 @@ public class Test {
                     jtype: Var,
                     name: "m",
                     range: AstRange {
-                        start: AstPoint { 7:35 },
-                        end: AstPoint { 7:36 },
+                        start: AstPoint { 8:35 },
+                        end: AstPoint { 8:36 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1193,8 +1325,8 @@ public class Test {
                     jtype: Var,
                     name: "c",
                     range: AstRange {
-                        start: AstPoint { 8:48 },
-                        end: AstPoint { 8:49 },
+                        start: AstPoint { 9:48 },
+                        end: AstPoint { 9:49 },
                     },
                     flags: VarFlags(
                         0x0,
@@ -1418,6 +1550,7 @@ public class Test {
     #[test]
     fn in_lambda() {
         let content = b"
+import my.Thing;
 public class Test {
     public Uni<Response> test() {
         return Thing.dothing(t -> {
@@ -1433,8 +1566,8 @@ public class Test {
         let out = get_vars(
             &ast,
             &VariableContext {
-                point: Some(AstPoint::new(4, 21)),
-                imports: Default::default(),
+                point: Some(AstPoint::new(5, 21)),
+                imports: &[ImportUnit::Class(NuVec::Static(b"my.Thing"))],
                 class: &class,
                 class_map: get_class_map(),
             },
@@ -1453,22 +1586,29 @@ public class Test {
                     ),
                     name: "test",
                     range: AstRange {
-                        start: AstPoint { 2:4 },
-                        end: AstPoint { 7:5 },
+                        start: AstPoint { 3:4 },
+                        end: AstPoint { 8:5 },
                     },
                     flags: VarFlags(
                         Function,
                     ),
                 },
                 LocalVariable {
-                    jtype: Var,
+                    jtype: Generic(
+                        "java.util.List",
+                        [
+                            Class(
+                                "java.lang.String",
+                            ),
+                        ],
+                    ),
                     name: "t",
                     range: AstRange {
-                        start: AstPoint { 3:29 },
-                        end: AstPoint { 3:30 },
+                        start: AstPoint { 4:29 },
+                        end: AstPoint { 4:30 },
                     },
                     flags: VarFlags(
-                        0x0,
+                        Computed,
                     ),
                 },
                 LocalVariable {
@@ -1477,8 +1617,8 @@ public class Test {
                     ),
                     name: "q",
                     range: AstRange {
-                        start: AstPoint { 4:20 },
-                        end: AstPoint { 4:51 },
+                        start: AstPoint { 5:20 },
+                        end: AstPoint { 5:51 },
                     },
                     flags: VarFlags(
                         0x0,
