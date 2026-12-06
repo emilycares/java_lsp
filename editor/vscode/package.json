@@ -71,7 +71,7 @@
         "command": "ToggleAutocompile",
         "title": "Toggle Autocompile",
         "category": "java_lsp"
-      },
+      }
     ]
   },
   "scripts": {
