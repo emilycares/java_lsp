@@ -209,6 +209,7 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
     let mut imports: Vec<NuVec> = import_map
         .values()
         .filter(|i| i != &&class_path)
+        .filter(|i| !i.starts_with(b"java.lang."))
         .map(ToOwned::to_owned)
         .collect();
     imports.sort_by(NuVec::cmp);
@@ -359,12 +360,8 @@ const fn ntoident(value: NuVec) -> AstIdentifier {
 }
 
 fn lookup_class_name(const_pool: &ConstPool, index: u16) -> Result<NuVec, DecompilerError> {
-    match const_pool.pool.get(index.saturating_sub(1) as usize) {
-        Some(ConstEntry::Class { name }) => {
-            lookup_string(const_pool, *name).map(|i| i.replace_byte(b'/', b'.'))
-        }
-        _ => Err(DecompilerError::ExpectedClass),
-    }
+    let st = lookup_string(const_pool, index)?;
+    Ok(st.replace_byte(b'/', b'.'))
 }
 
 const NO_NAME_CHARS: [&[u8; 1]; 26] = [
@@ -856,7 +853,7 @@ fn parse_annotation(
     let content = lookup_string(c, type_index)?;
     let ty = parse_field_type(content.as_bytes(), 0, import_map)?;
     let name = match ty.0.value {
-        AstJTypeKind::Class(ident) => Ok(ident),
+        AstJTypeKind::Class(ident) => Ok(ntoident(import_class(ident.value, import_map))),
         _ => Err(DecompilerError::ExpectedClass),
     }?;
     let (num_element_value_pairs, pos) = get_u16(data, pos)?;
@@ -898,7 +895,7 @@ fn element_value_to_annotated_parameter(
     import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<AstAnnotatedParameter, DecompilerError> {
     match value {
-        ElementValue::ConstValueIndexInteger(i) => {
+        ElementValue::ConstValueIndexInteger(i) | ElementValue::ConstValueIndexShort(i) => {
             let Some(ConstEntry::Integer(i)) = c.pool.get(i.saturating_sub(1) as usize) else {
                 return Err(DecompilerError::ExpectedInteger)?;
             };
@@ -1089,7 +1086,7 @@ fn element_value_to_annotated_parameter(
         }
         ElementValue::Annotation(annotated) => Ok(AstAnnotatedParameter::NamedAnnotated {
             range: RANGE,
-            name: ntoident(name),
+            name: ntoident(import_class(name, import_map)),
             annotated,
         }),
         ElementValue::ArrayValue(arr) => Ok(AstAnnotatedParameter::NamedArray {
@@ -1111,7 +1108,7 @@ fn element_value_to_expression_or_annotated(
     import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<AstExpressionOrAnnotated, DecompilerError> {
     match value {
-        ElementValue::ConstValueIndexInteger(i) => {
+        ElementValue::ConstValueIndexInteger(i) | ElementValue::ConstValueIndexShort(i) => {
             let Some(ConstEntry::Integer(i)) = c.pool.get(i.saturating_sub(1) as usize) else {
                 return Err(DecompilerError::ExpectedInteger)?;
             };
@@ -1238,7 +1235,7 @@ fn element_value_to_expression_or_annotated(
             let content = lookup_string(c, type_name_index)?;
             let ty = parse_field_type(content.as_bytes(), 0, import_map)?;
             let ty = match ty.0.value {
-                AstJTypeKind::Class(ident) => Ok(ident),
+                AstJTypeKind::Class(ident) => Ok(ntoident(import_class(ident.value, import_map))),
                 _ => Err(DecompilerError::ExpectedClass),
             }?;
             let con = lookup_string(c, const_name_index)?;
@@ -1265,6 +1262,7 @@ fn element_value_to_expression_or_annotated(
         }
         ElementValue::ClassInfoIndex(i) => {
             let cname = lookup_class_name(c, i)?;
+            let cname = import_class(cname, import_map);
             Ok(AstExpressionOrAnnotated::Expression(vec![
                 AstExpressionKind::Base(AstBaseExpression {
                     range: RANGE,
@@ -1277,10 +1275,16 @@ fn element_value_to_expression_or_annotated(
         ElementValue::Annotation(ast_annotated) => {
             Ok(AstExpressionOrAnnotated::Annotated(ast_annotated))
         }
-        ElementValue::ArrayValue(_) => Ok(AstExpressionOrAnnotated::Annotated(AstAnnotated {
+        ElementValue::ArrayValue(arr) => Ok(AstExpressionOrAnnotated::Annotated(AstAnnotated {
             range: RANGE,
-            name: ntoident(NuVec::Static(b"TODO")),
-            parameters: AstAnnotatedParameterKind::None,
+            name: ntoident(NuVec::Static(b"UNKNOWN")),
+            parameters: AstAnnotatedParameterKind::Array(AstValuesWithAnnotated {
+                range: RANGE,
+                values: arr
+                    .into_iter()
+                    .flat_map(|i| element_value_to_expression_or_annotated(i, c, import_map))
+                    .collect(),
+            }),
         })),
     }
 }
@@ -1293,6 +1297,7 @@ enum ElementValue {
     ConstValueIndexFloat(u16),
     ConstValueIndexLong(u16),
     ConstValueIndexBoolean(u16),
+    ConstValueIndexShort(u16),
     ConstValueIndexString(u16),
     EnumConstValue {
         type_name_index: u16,
@@ -1326,13 +1331,17 @@ fn parse_element_value(
             let (index, pos) = get_u16(data, pos)?;
             Ok((ElementValue::ConstValueIndexFloat(index), pos))
         }
+        b'I' => {
+            let (index, pos) = get_u16(data, pos)?;
+            Ok((ElementValue::ConstValueIndexInteger(index), pos))
+        }
         b'J' => {
             let (index, pos) = get_u16(data, pos)?;
             Ok((ElementValue::ConstValueIndexLong(index), pos))
         }
         b'S' => {
             let (index, pos) = get_u16(data, pos)?;
-            Ok((ElementValue::ConstValueIndexInteger(index), pos))
+            Ok((ElementValue::ConstValueIndexShort(index), pos))
         }
         b'Z' => {
             let (index, pos) = get_u16(data, pos)?;
@@ -3488,7 +3497,6 @@ mod tests {
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
             import java.net.Socket;
-            import java.lang.String;
             public interface Constants {
                 public static final String CONSTANT_A = "A";
                 public static final String CONSTANT_B = "B";
@@ -3509,10 +3517,8 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package a.test;
-            import java.util.Map;
             import java.util.List;
-            import java.lang.String;
-            import java.lang.Integer;
+            import java.util.Map;
             import java.util.logging.Logger;
             public class Types {
                 Logger LOG;
@@ -3634,9 +3640,8 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.util.List;
-            import java.lang.Object;
             import java.util.Collection;
+            import java.util.List;
             import java.util.stream.Stream;
             public interface SuperInterface<E> extends Collection, List {
                 default public Stream<E> stream() {
@@ -3660,7 +3665,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.lang.String;
             import java.util.HashSet;
             public class LocalVariableTable {
                 private HashSet<String> a;
@@ -3710,8 +3714,6 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            import java.lang.Enum;
-            import java.lang.String;
             public final enum Variants {
                 A,
                 B,

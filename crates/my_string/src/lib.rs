@@ -16,7 +16,7 @@ pub fn capitalize_first(s: &NuVec) -> NuVec {
     }
 }
 /// A [`u8`] with a bunch of niches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug)]
 #[repr(u8)]
 pub enum InlineSize {
     _V0 = 0,
@@ -60,7 +60,7 @@ const WS: &[u8] = b"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n
 const EMPTY: [u8; INLINE_CAP] = [0u8; INLINE_CAP];
 
 /// No utf8 Vec
-#[derive(Clone, PartialOrd, Ord)]
+#[derive(Clone)]
 pub enum NuVec {
     Inline {
         len: InlineSize,
@@ -68,6 +68,16 @@ pub enum NuVec {
     },
     Static(&'static [u8]),
     Heap(Vec<u8>),
+}
+impl PartialOrd for NuVec {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for NuVec {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        self.as_bytes().cmp(other.as_bytes())
+    }
 }
 impl core::cmp::Eq for NuVec {}
 impl core::hash::Hash for NuVec {

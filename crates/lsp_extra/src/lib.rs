@@ -379,7 +379,7 @@ pub fn progress_update_percentage_option_token(
     percentage: u32,
 ) {
     if let Some(token) = token.as_ref() {
-        progress_update_percentage_token(con, token, task, message, percentage);
+        progress_update_percentage_token(con, token, message, percentage);
         return;
     }
     progress_update_percentage(con, task, message, percentage);
@@ -391,16 +391,14 @@ pub fn progress_update_percentage(
     percentage: u32,
 ) {
     let token = ProgressToken::String(task.to_owned());
-    progress_update_percentage_token(con, &token, task, message, percentage);
+    progress_update_percentage_token(con, &token, message, percentage);
 }
 pub fn progress_update_percentage_token(
     con: &Arc<Connection>,
     token: &ProgressToken,
-    task: &str,
     message: String,
     percentage: u32,
 ) {
-    eprintln!("Report progress on: {task} {percentage:?} status: {message}");
     if let Ok(params) = serde_json::to_value(ProgressParams {
         token: token.to_owned(),
         value: ProgressParamsValue::WorkDone(WorkDoneProgress::Report(WorkDoneProgressReport {
