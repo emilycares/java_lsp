@@ -3400,6 +3400,7 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             public class Everything {
                 int noprop;
                 public int publicproperty;
@@ -3448,6 +3449,7 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             public class Everything {
                 int noprop;
                 public int publicproperty;
@@ -3496,7 +3498,9 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             import java.net.Socket;
+
             public interface Constants {
                 public static final String CONSTANT_A = "A";
                 public static final String CONSTANT_B = "B";
@@ -3517,9 +3521,11 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package a.test;
+
             import java.util.List;
             import java.util.Map;
             import java.util.logging.Logger;
+
             public class Types {
                 Logger LOG;
                 boolean IS_ACTIVE;
@@ -3595,7 +3601,9 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             import java.io.IOException;
+
             public class Super extends IOException {
                 public void Super() {
                     // Aload0
@@ -3614,6 +3622,7 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             public class Thrower {
                 public void Thrower() {
                     // Aload0
@@ -3640,9 +3649,11 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             import java.util.Collection;
             import java.util.List;
             import java.util.stream.Stream;
+
             public interface SuperInterface<E> extends Collection, List {
                 default public Stream<E> stream() {
                     // Aload0
@@ -3665,7 +3676,9 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             import java.util.HashSet;
+
             public class LocalVariableTable {
                 private HashSet<String> a;
                 public void LocalVariableTable() {
@@ -3714,6 +3727,7 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+
             public final enum Variants {
                 A,
                 B,

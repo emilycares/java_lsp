@@ -68,18 +68,22 @@ pub fn internal(
 
     while let Some(t) = top.next() {
         match t {
-            AstTopLevel::Package(p) => {
-                write_package(p, &mut f);
-            }
+            AstTopLevel::Package(p) => write_package(p, &mut f),
             AstTopLevel::Import(ast_import) => write_import(ast_import, &mut f),
             AstTopLevel::Thing(ast_thing) => write_thing(ast_thing, &mut f),
-            AstTopLevel::Method(ast_class_method) => {
-                write_class_method(ast_class_method, &mut f);
-            }
+            AstTopLevel::Method(ast_class_method) => write_class_method(ast_class_method, &mut f),
             AstTopLevel::Module(ast_module) => write_module(ast_module, &mut f),
         }
         if let Some(next) = top.peek() {
-            f.insert_new_lines(t.get_range().end.line, next.get_range().start.line);
+            let end_line = t.get_range().end.line;
+            let next_line = next.get_range().start.line;
+            let lns = next_line.saturating_sub(end_line) > 1;
+            if lns
+                || !matches!(next, AstTopLevel::Import(_))
+                || matches!(t, AstTopLevel::Package(_))
+            {
+                f.new_line();
+            }
         } else {
             f.rest_comments();
         }
@@ -2567,6 +2571,7 @@ mod tests {
 
                 return true;
             }
+
             public class Test {
 
                 /**
@@ -2604,6 +2609,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r"
             package ch.emilycares;
+
             public class Application {
 
                 private final Database db;
@@ -2653,6 +2659,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r"
             package ch.emilycares;
+
             public enum EType {
                 A,
                 B,
@@ -2690,6 +2697,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r"
             package ch.emilycares;
+
             public enum EType {
                 A, // The A
                 B, // The B
@@ -2713,6 +2721,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r"
             package ch.emilycares;
+
             public enum EType {
                 A, // The A
                 B, // The B
@@ -2740,6 +2749,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r"
             package ch.emilycares;
+
             public class Test {
                 public int aaa() {
                     int b = 1;
@@ -2771,6 +2781,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r#"
             package ch.emilycares;
+
             public class Test {
                 public int aaa() {
                     for (int i; i < 5; i++) {
@@ -2800,6 +2811,7 @@ mod tests {
         let o = fmt(content).unwrap();
         let expected = expect![[r#"
             package ch.emilycares;
+
             public class Test {
                 public int aaa() {
                     var description = """
@@ -3356,13 +3368,14 @@ public class Test {
 
         let o = fmt(content).unwrap();
         let expected = expect![[r"
-import java.lang.String;
-public class Test {
-    public void a() {
-        var mapped = (String) 0;
-    }
-}
-"]];
+            import java.lang.String;
+
+            public class Test {
+                public void a() {
+                    var mapped = (String) 0;
+                }
+            }
+        "]];
         expected.assert_eq(str::from_utf8(&o).unwrap());
     }
 
