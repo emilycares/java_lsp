@@ -138,6 +138,9 @@ pub fn call_chain_definition(
             field_definition(context, &resolve_state, name)
         }
         Some(CallItem::Variable { name, range: _ }) => {
+            if let Ok(d) = field_definition(context, &resolve_state, name) {
+                return Ok(d);
+            }
             let Some(range) = context
                 .vars
                 .iter()

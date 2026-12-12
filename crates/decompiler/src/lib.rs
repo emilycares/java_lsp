@@ -3,15 +3,15 @@
 #![deny(clippy::arithmetic_side_effects)]
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::too_many_lines)]
-use std::fmt::Write;
+use std::{collections::HashMap, fmt::Write};
 
 use ast::types::{
     AstAnnotated, AstAnnotatedParameter, AstAnnotatedParameterKind, AstAvailability,
     AstBaseExpression, AstBlock, AstBlockEntry, AstBoolean, AstClass, AstClassBlock,
     AstClassMethod, AstClassVariable, AstDouble, AstEnumeration, AstEnumerationVariant,
     AstExpression, AstExpressionIdentifier, AstExpressionKind, AstExpressionOperator,
-    AstExpressionOrAnnotated, AstExtends, AstFile, AstIdentifier, AstInt, AstInterface,
-    AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault, AstJType,
+    AstExpressionOrAnnotated, AstExtends, AstFile, AstIdentifier, AstImport, AstImportUnit, AstInt,
+    AstInterface, AstInterfaceConstant, AstInterfaceMethod, AstInterfaceMethodDefault, AstJType,
     AstJTypeExpression, AstJTypeKind, AstLineComment, AstMethodHeader, AstMethodParameter,
     AstMethodParameterFlags, AstMethodParameters, AstPackage, AstPoint, AstRange, AstRecord,
     AstRecordEntries, AstRecordEntry, AstSuperClass, AstThing, AstThingAttributes,
@@ -61,6 +61,8 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
     let pos =
         expect_data(data, 0, &[0xCA, 0xFE, 0xBA, 0xBE]).map_err(|_| DecompilerError::NotAClass)?;
 
+    let mut import_map: HashMap<NuVec, NuVec> = HashMap::new();
+
     let pos = pos.saturating_add(U16_LEN + U16_LEN);
 
     let (const_pool, pos) = parse_const_pool(data, pos)?;
@@ -75,9 +77,16 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
         .1;
     let (super_class, pos) = get_u16(data, pos)?;
 
-    let (implements, pos) = parse_interfaces(data, pos, &const_pool)?;
-    let (fields, enum_variants, pos) = parse_fields(data, pos, &const_pool)?;
-    let (methods, pos) = parse_methods(data, pos, &const_pool, is_interface, &class_name)?;
+    let (implements, pos) = parse_interfaces(data, pos, &const_pool, &mut import_map)?;
+    let (fields, enum_variants, pos) = parse_fields(data, pos, &const_pool, &mut import_map)?;
+    let (methods, pos) = parse_methods(
+        data,
+        pos,
+        &const_pool,
+        is_interface,
+        &class_name,
+        &mut import_map,
+    )?;
     let (attributes, _) = parse_attributes(data, pos)?;
 
     let mut annotated = Vec::new();
@@ -91,7 +100,10 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
         match c.as_bytes() {
             b"Object" | b"java.lang.Object" => {}
             _ => {
-                superclass.push(AstSuperClass::Name(ntoident(c)));
+                superclass.push(AstSuperClass::Name(ntoident(import_class(
+                    c,
+                    &mut import_map,
+                ))));
             }
         }
     }
@@ -111,7 +123,7 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
                 let info = a.lookup(data)?;
                 let (sig, _) = get_u16(info, 0)?;
                 let sig = lookup_string(&const_pool, sig)?;
-                let (sig, _) = parse_class_signature_info(&sig)?;
+                let (sig, _) = parse_class_signature_info(&sig, &mut import_map)?;
                 if !sig.args.is_empty() {
                     let mut parameters = Vec::with_capacity(sig.args.len());
                     for p in sig.args {
@@ -132,6 +144,7 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
                         match value.as_bytes() {
                             b"Object" | b"java.lang.Object" => {}
                             _ => {
+                                let e = import_jtype(&e, &mut import_map);
                                 superclass.push(AstSuperClass::JType(e));
                             }
                         }
@@ -143,7 +156,8 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
             }
             b"Record" => {
                 let info = a.lookup(data)?;
-                record_entries = Some(parse_record_attribute(info, 0, &const_pool)?.0);
+                record_entries =
+                    Some(parse_record_attribute(info, 0, &const_pool, &mut import_map)?.0);
             }
             b"PermittedSubclasses" => {
                 let info = a.lookup(data)?;
@@ -151,7 +165,13 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
             }
             b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
                 let info = a.lookup(data)?;
-                parse_runtime_visible_annotations(info, 0, &const_pool, &mut annotated)?;
+                parse_runtime_visible_annotations(
+                    info,
+                    0,
+                    &const_pool,
+                    &mut annotated,
+                    &mut import_map,
+                )?;
                 is_annotated = true;
             }
             _ => {}
@@ -186,6 +206,18 @@ pub fn decompile_class(data: &[u8]) -> Result<AstFile, DecompilerError> {
     if !is_interface && class_access_flags.intersects(ClassAccessFlags::Abstract) {
         availability |= AstAvailability::Abstract;
     }
+    let mut imports: Vec<NuVec> = import_map
+        .values()
+        .filter(|i| i != &&class_path)
+        .map(ToOwned::to_owned)
+        .collect();
+    imports.sort_by(NuVec::cmp);
+    file.top.extend(imports.into_iter().map(|i| {
+        AstTopLevel::Import(AstImport {
+            range: RANGE,
+            unit: AstImportUnit::Class(ntoident(i)),
+        })
+    }));
 
     if class_access_flags.intersects(ClassAccessFlags::Enum) {
         let enu = AstEnumeration {
@@ -357,6 +389,7 @@ fn no_name(i: usize) -> NuVec {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn parse_method(
     const_pool: &ConstPool,
     data: &[u8],
@@ -365,6 +398,7 @@ fn parse_method(
     descriptor: u16,
     attributes: Vec<Attribute>,
     class_name: &NuVec,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<AstClassMethod, DecompilerError> {
     let lname = lookup_string(const_pool, name)?;
     let lname = match lname.as_bytes() {
@@ -442,7 +476,13 @@ fn parse_method(
             }
             b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
                 let info = attribute.lookup(data)?;
-                parse_runtime_visible_annotations(info, 0, const_pool, &mut out.header.annotated)?;
+                parse_runtime_visible_annotations(
+                    info,
+                    0,
+                    const_pool,
+                    &mut out.header.annotated,
+                    import_map,
+                )?;
                 is_annotated = true;
             }
             _ => {}
@@ -452,13 +492,13 @@ fn parse_method(
         method_parameter_index.is_none() && signature_index.is_none();
     if no_parameter_names_and_signature {
         let desc = lookup_string(const_pool, descriptor)?;
-        let (_, md) = parse_method_descriptor(&desc)?;
-        ret = md.return_type;
+        let (_, md) = parse_method_descriptor(&desc, import_map)?;
+        ret = import_jtype(&md.return_type, import_map);
         for (i, p) in md.param_types.into_iter().enumerate() {
             out.header.parameters.parameters.push(AstMethodParameter {
                 range: RANGE,
                 annotated: Vec::new(),
-                jtype: p,
+                jtype: import_jtype(&p, import_map),
                 name: ntoident(no_name(i)),
                 flags: AstMethodParameterFlags::empty(),
             });
@@ -480,8 +520,9 @@ fn parse_method(
                 parameter_names.push(name);
             }
         } else {
-            let (_, md) = parse_method_descriptor(&lookup_string(const_pool, descriptor)?)?;
-            ret = md.return_type;
+            let (_, md) =
+                parse_method_descriptor(&lookup_string(const_pool, descriptor)?, import_map)?;
+            ret = import_jtype(&md.return_type, import_map);
             let mut params = md.param_types.into_iter();
             for (i, p) in info.iter().enumerate() {
                 let jtype = params.next().ok_or(DecompilerError::NotEnogthParams)?;
@@ -526,7 +567,7 @@ fn parse_method(
         let info = attribute.lookup(data)?;
         let (sig, _) = get_u16(info, 0)?;
         let sig = lookup_string(const_pool, sig)?;
-        let (sig, _) = parse_method_signature_info(&sig)?;
+        let (sig, _) = parse_method_signature_info(&sig, import_map)?;
         let mut name_iter = parameter_names.into_iter();
         sig.params.iter().enumerate().for_each(|(i, jtype)| {
             if let Some(name) = name_iter.next().flatten() {
@@ -548,7 +589,7 @@ fn parse_method(
             }
         });
 
-        ret = sig.ret;
+        ret = import_jtype(&sig.ret, import_map);
     }
 
     if let Some(index) = exception_index {
@@ -792,11 +833,12 @@ fn parse_runtime_visible_annotations(
     pos: usize,
     c: &ConstPool,
     annotated: &mut Vec<AstAnnotated>,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<((), usize), DecompilerError> {
     let (count, pos) = get_u16(data, pos)?;
     let mut pos = pos;
     for _ in 0..count {
-        let (ann, ipos) = parse_annotation(data, pos, c)?;
+        let (ann, ipos) = parse_annotation(data, pos, c, import_map)?;
         annotated.push(ann);
 
         pos = ipos;
@@ -808,10 +850,11 @@ fn parse_annotation(
     data: &[u8],
     pos: usize,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(AstAnnotated, usize), DecompilerError> {
     let (type_index, pos) = get_u16(data, pos)?;
     let content = lookup_string(c, type_index)?;
-    let ty = parse_field_type(content.as_bytes(), 0)?;
+    let ty = parse_field_type(content.as_bytes(), 0, import_map)?;
     let name = match ty.0.value {
         AstJTypeKind::Class(ident) => Ok(ident),
         _ => Err(DecompilerError::ExpectedClass),
@@ -822,8 +865,8 @@ fn parse_annotation(
     for _ in 0..num_element_value_pairs {
         let (element_name_index, ipos) = get_u16(data, pos)?;
         let name = lookup_string(c, element_name_index)?;
-        let (value, ipos) = parse_element_value(data, ipos, c)?;
-        let p = element_value_to_annotated_parameter(name, value, c)?;
+        let (value, ipos) = parse_element_value(data, ipos, c, import_map)?;
+        let p = element_value_to_annotated_parameter(name, value, c, import_map)?;
         element_values.push(p);
 
         pos = ipos;
@@ -852,6 +895,7 @@ fn element_value_to_annotated_parameter(
     name: NuVec,
     value: ElementValue,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<AstAnnotatedParameter, DecompilerError> {
     match value {
         ElementValue::ConstValueIndexInteger(i) => {
@@ -1005,7 +1049,7 @@ fn element_value_to_annotated_parameter(
             const_name_index,
         } => {
             let content = lookup_string(c, type_name_index)?;
-            let ty = parse_field_type(content.as_bytes(), 0)?;
+            let ty = parse_field_type(content.as_bytes(), 0, import_map)?;
             let con = lookup_string(c, const_name_index)?;
             Ok(AstAnnotatedParameter::NamedExpression {
                 range: RANGE,
@@ -1055,7 +1099,7 @@ fn element_value_to_annotated_parameter(
                 range: RANGE,
                 values: arr
                     .into_iter()
-                    .flat_map(|i| element_value_to_expression_or_annotated(i, c))
+                    .flat_map(|i| element_value_to_expression_or_annotated(i, c, import_map))
                     .collect(),
             },
         }),
@@ -1064,6 +1108,7 @@ fn element_value_to_annotated_parameter(
 fn element_value_to_expression_or_annotated(
     value: ElementValue,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<AstExpressionOrAnnotated, DecompilerError> {
     match value {
         ElementValue::ConstValueIndexInteger(i) => {
@@ -1191,7 +1236,7 @@ fn element_value_to_expression_or_annotated(
             const_name_index,
         } => {
             let content = lookup_string(c, type_name_index)?;
-            let ty = parse_field_type(content.as_bytes(), 0)?;
+            let ty = parse_field_type(content.as_bytes(), 0, import_map)?;
             let ty = match ty.0.value {
                 AstJTypeKind::Class(ident) => Ok(ident),
                 _ => Err(DecompilerError::ExpectedClass),
@@ -1261,6 +1306,7 @@ fn parse_element_value(
     data: &[u8],
     pos: usize,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(ElementValue, usize), DecompilerError> {
     let (tag, pos) = get_u8(data, pos)?;
     match tag {
@@ -1312,7 +1358,7 @@ fn parse_element_value(
             Ok((ElementValue::ClassInfoIndex(index), pos))
         }
         b'@' => {
-            let (an, pos) = parse_annotation(data, pos, c)?;
+            let (an, pos) = parse_annotation(data, pos, c, import_map)?;
             Ok((ElementValue::Annotation(an), pos))
         }
         b'[' => {
@@ -1320,7 +1366,7 @@ fn parse_element_value(
             let mut pos = pos;
             let mut out = Vec::new();
             for _ in 0..count {
-                let (o, ipos) = parse_element_value(data, pos, c)?;
+                let (o, ipos) = parse_element_value(data, pos, c, import_map)?;
                 out.push(o);
                 pos = ipos;
             }
@@ -1355,12 +1401,13 @@ fn parse_record_attribute(
     data: &[u8],
     pos: usize,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(AstRecordEntries, usize), DecompilerError> {
     let (count, pos) = get_u16(data, pos)?;
     let mut pos = pos;
     let mut entries = Vec::with_capacity(count as usize);
     for _ in 0..count {
-        let (o, npos) = parse_record_attribute_inner(data, pos, c)?;
+        let (o, npos) = parse_record_attribute_inner(data, pos, c, import_map)?;
         entries.push(o);
         pos = npos;
     }
@@ -1376,6 +1423,7 @@ fn parse_record_attribute_inner(
     data: &[u8],
     pos: usize,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(AstRecordEntry, usize), DecompilerError> {
     let (name_index, pos) = get_u16(data, pos)?;
     let (descriptor_index, pos) = get_u16(data, pos)?;
@@ -1399,14 +1447,14 @@ fn parse_record_attribute_inner(
                 let info = a.lookup(data)?;
                 let (sig, _) = get_u16(info, 0)?;
                 let sig = lookup_string(c, sig)?;
-                let (sig, _) = parse_class_signature_info(&sig)?;
+                let (sig, _) = parse_class_signature_info(&sig, import_map)?;
                 if let Some(first) = sig.extends.first() {
                     jtype = first.clone();
                 }
             }
             b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
                 let info = a.lookup(data)?;
-                parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
+                parse_runtime_visible_annotations(info, 0, c, &mut annotated, import_map)?;
             }
             _ => {}
         }
@@ -1414,7 +1462,7 @@ fn parse_record_attribute_inner(
 
     if matches!(jtype.value, AstJTypeKind::Var) {
         let sig = lookup_string(c, descriptor_index)?;
-        let (sig, _) = parse_class_signature_info(&sig)?;
+        let (sig, _) = parse_class_signature_info(&sig, import_map)?;
         if let Some(first) = sig.extends.first() {
             jtype = first.clone();
         }
@@ -1488,7 +1536,10 @@ struct MethodSignature {
     pub params: Vec<AstJType>,
     pub ret: AstJType,
 }
-fn parse_method_signature_info(sig: &NuVec) -> Result<(MethodSignature, usize), DecompilerError> {
+fn parse_method_signature_info(
+    sig: &NuVec,
+    import_map: &mut HashMap<NuVec, NuVec>,
+) -> Result<(MethodSignature, usize), DecompilerError> {
     let content = sig.as_bytes();
     let mut pos = 0;
     let mut args = Vec::new();
@@ -1518,7 +1569,7 @@ fn parse_method_signature_info(sig: &NuVec) -> Result<(MethodSignature, usize), 
             if let Ok(npos) = assert_char(content, pos, b':') {
                 pos = npos;
             }
-            let (_, npos) = parse_field_type(content, pos)?;
+            let (_, npos) = parse_field_type(content, pos, import_map)?;
             pos = npos;
         }
     }
@@ -1534,15 +1585,18 @@ fn parse_method_signature_info(sig: &NuVec) -> Result<(MethodSignature, usize), 
                 pos = npos;
                 break;
             }
-            let (ty, npos) = parse_field_type(content, pos)?;
+            let (ty, npos) = parse_field_type(content, pos, import_map)?;
             params.push(ty);
             pos = npos;
         }
     }
-    let (ret, pos) = parse_field_type(content, pos)?;
+    let (ret, pos) = parse_field_type(content, pos, import_map)?;
     Ok((MethodSignature { args, params, ret }, pos))
 }
-fn parse_class_signature_info(sig: &NuVec) -> Result<(ClassSignature, usize), DecompilerError> {
+fn parse_class_signature_info(
+    sig: &NuVec,
+    import_map: &mut HashMap<NuVec, NuVec>,
+) -> Result<(ClassSignature, usize), DecompilerError> {
     let content = sig.as_bytes();
     let mut pos = 0;
     let mut args = Vec::new();
@@ -1571,17 +1625,18 @@ fn parse_class_signature_info(sig: &NuVec) -> Result<(ClassSignature, usize), De
             if let Ok(npos) = assert_char(content, pos, b':') {
                 pos = npos;
             }
-            let (_, npos) = parse_field_type(content, pos)?;
+            let (_, npos) = parse_field_type(content, pos, import_map)?;
             pos = npos;
         }
     }
     let end = sig.len();
     let mut extends = Vec::new();
     while pos < end
-        && let Ok((nret, npos)) = parse_field_type(content, pos)
+        && let Ok((nret, npos)) = parse_field_type(content, pos, import_map)
     {
         pos = npos;
-        extends.push(nret);
+        let o = import_jtype(&nret, import_map);
+        extends.push(o);
     }
 
     Ok((ClassSignature { args, extends }, pos))
@@ -2207,11 +2262,12 @@ struct MethodDescriptor {
 
 fn parse_method_descriptor(
     descriptor: &NuVec,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(usize, MethodDescriptor), DecompilerError> {
     let content = descriptor.as_bytes();
     let pos = 0;
-    if let Ok((pos, param_types)) = parse_param_types(content, pos) {
-        let (return_type, pos) = parse_field_type(content, pos)?;
+    if let Ok((pos, param_types)) = parse_param_types(content, pos, import_map) {
+        let (return_type, pos) = parse_field_type(content, pos, import_map)?;
         return Ok((
             pos,
             MethodDescriptor {
@@ -2220,7 +2276,7 @@ fn parse_method_descriptor(
             },
         ));
     }
-    let (return_type, pos) = parse_field_type(content, pos)?;
+    let (return_type, pos) = parse_field_type(content, pos, import_map)?;
     Ok((
         pos,
         MethodDescriptor {
@@ -2233,6 +2289,7 @@ fn parse_method_descriptor(
 fn parse_param_types(
     content: &[u8],
     pos: usize,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(usize, Vec<AstJType>), DecompilerError> {
     let pos = assert_char(content, pos, b'(')?;
     let mut pos = pos;
@@ -2242,14 +2299,18 @@ fn parse_param_types(
             pos = npos;
             break;
         }
-        let (filed_type, npos) = parse_field_type(content, pos)?;
+        let (filed_type, npos) = parse_field_type(content, pos, import_map)?;
         out.push(filed_type);
         pos = npos;
     }
     Ok((pos, out))
 }
 
-fn parse_field_type(content: &[u8], pos: usize) -> Result<(AstJType, usize), DecompilerError> {
+fn parse_field_type(
+    content: &[u8],
+    pos: usize,
+    import_map: &mut HashMap<NuVec, NuVec>,
+) -> Result<(AstJType, usize), DecompilerError> {
     let c = content.get(pos).ok_or(DecompilerError::EOF)?;
 
     match c {
@@ -2340,18 +2401,19 @@ fn parse_field_type(content: &[u8], pos: usize) -> Result<(AstJType, usize), Dec
                 AstJType {
                     range: RANGE,
                     annotated: Vec::new(),
-                    value: AstJTypeKind::Class(ntoident(param.finish())),
+                    value: AstJTypeKind::Class(ntoident(import_class(param.finish(), import_map))),
                 },
                 pos,
             ))
         }
         b'L' => {
             let pos = pos.saturating_add(1);
-            let (mut pos, mut out) = parse_jtype_class_name(content, pos)?;
+            let (mut pos, mut out) = parse_jtype_class_name(content, pos, import_map)?;
             while let Some(next) = content.get(pos)
                 && next == &b'.'
             {
-                let (npos, inner) = parse_jtype_class_name(content, pos.saturating_add(1))?;
+                let (npos, inner) =
+                    parse_jtype_class_name(content, pos.saturating_add(1), import_map)?;
                 pos = npos;
                 out = AstJType {
                     range: RANGE,
@@ -2365,7 +2427,7 @@ fn parse_field_type(content: &[u8], pos: usize) -> Result<(AstJType, usize), Dec
             Ok((out, pos))
         }
         b'[' => {
-            let (inner, npos) = parse_field_type(content, pos.saturating_add(1))?;
+            let (inner, npos) = parse_field_type(content, pos.saturating_add(1), import_map)?;
             Ok((
                 AstJType {
                     range: RANGE,
@@ -2382,9 +2444,89 @@ fn parse_field_type(content: &[u8], pos: usize) -> Result<(AstJType, usize), Dec
     }
 }
 
+fn import_class(input: NuVec, import_map: &mut HashMap<NuVec, NuVec>) -> NuVec {
+    if let Some((_, name)) = input.rsplit_once_byte(b'.') {
+        if let Some(e) = import_map.get(&name) {
+            if *e == input { name } else { input }
+        } else {
+            import_map.insert(name.clone(), input);
+            name
+        }
+    } else {
+        input
+    }
+}
+fn import_jtype(inp: &AstJType, import_map: &mut HashMap<NuVec, NuVec>) -> AstJType {
+    match &inp.value {
+        AstJTypeKind::Void
+        | AstJTypeKind::Byte
+        | AstJTypeKind::Char
+        | AstJTypeKind::Double
+        | AstJTypeKind::Float
+        | AstJTypeKind::Int
+        | AstJTypeKind::Long
+        | AstJTypeKind::Short
+        | AstJTypeKind::Boolean
+        | AstJTypeKind::Wildcard
+        | AstJTypeKind::ClassOrPackage(_)
+        | AstJTypeKind::WildcardImplements(_)
+        | AstJTypeKind::WildcardExtends(_)
+        | AstJTypeKind::WildcardSuper(_)
+        | AstJTypeKind::Var => AstJType {
+            value: inp.value.clone(),
+            range: RANGE,
+            annotated: inp.annotated.clone(),
+        },
+        // AstJTypeKind::Array(ast_jtype) => {
+        //     let value = import_jtype(&ast_jtype, import_map);
+        //     AstJType {
+        //         value: AstJTypeKind::Array(Box::new(value)),
+        //         range: RANGE,
+        //         annotated: inp.annotated.clone(),
+        //     }
+        // }
+        AstJTypeKind::Array(ast_jtype) => {
+            let value = import_jtype(ast_jtype, import_map);
+            AstJType {
+                value: AstJTypeKind::Array(Box::new(value)),
+                range: RANGE,
+                annotated: inp.annotated.clone(),
+            }
+        }
+        AstJTypeKind::Class(ast_identifier) => {
+            let value = import_class(ast_identifier.value.clone(), import_map);
+            AstJType {
+                value: AstJTypeKind::Class(ntoident(value)),
+                range: RANGE,
+                annotated: inp.annotated.clone(),
+            }
+        }
+        AstJTypeKind::Generic(ast_identifier, ast_jtypes) => AstJType {
+            value: AstJTypeKind::Generic(
+                ntoident(import_class(ast_identifier.value.clone(), import_map)),
+                ast_jtypes
+                    .iter()
+                    .map(|i| import_jtype(i, import_map))
+                    .collect(),
+            ),
+            range: RANGE,
+            annotated: inp.annotated.clone(),
+        },
+        AstJTypeKind::Access { base, inner } => AstJType {
+            value: AstJTypeKind::Access {
+                base: Box::new(import_jtype(base, import_map)),
+                inner: Box::new(import_jtype(inner, import_map)),
+            },
+            range: RANGE,
+            annotated: inp.annotated.clone(),
+        },
+    }
+}
+
 fn parse_jtype_class_name(
     content: &[u8],
     mut pos: usize,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(usize, AstJType), DecompilerError> {
     let mut class_name = NuVecBuilder::new();
     let mut args = Vec::new();
@@ -2422,7 +2564,7 @@ fn parse_jtype_class_name(
                         pos = npos;
                         break;
                     }
-                    if let Ok((arg, npos)) = parse_field_type(content, pos) {
+                    if let Ok((arg, npos)) = parse_field_type(content, pos, import_map) {
                         args.push(arg);
                         pos = npos;
                         if let Ok(npos) = assert_char(content, pos, b';') {
@@ -2431,7 +2573,7 @@ fn parse_jtype_class_name(
                     }
                     continue;
                 }
-                let (arg, npos) = parse_field_type(content, pos)?;
+                let (arg, npos) = parse_field_type(content, pos, import_map)?;
                 args.push(arg);
                 pos = npos;
                 if let Ok(npos) = assert_char(content, pos, b';') {
@@ -2531,6 +2673,7 @@ fn parse_fields(
     data: &[u8],
     pos: usize,
     c: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(Vec<AstClassVariable>, Vec<AstEnumerationVariant>, usize), DecompilerError> {
     let (size, pos) = get_u16(data, pos)?;
     let mut pos = pos;
@@ -2575,14 +2718,14 @@ fn parse_fields(
                         let info = a.lookup(data)?;
                         let (sig, _) = get_u16(info, 0)?;
                         let sig = lookup_string(c, sig)?;
-                        let (sig, _) = parse_class_signature_info(&sig)?;
+                        let (sig, _) = parse_class_signature_info(&sig, import_map)?;
                         if let Some(first) = sig.extends.first() {
                             jtype = first.clone();
                         }
                     }
                     b"RuntimeVisibleAnnotations" | b"RuntimeInvisibleAnnotations" => {
                         let info = a.lookup(data)?;
-                        parse_runtime_visible_annotations(info, 0, c, &mut annotated)?;
+                        parse_runtime_visible_annotations(info, 0, c, &mut annotated, import_map)?;
                         is_annotated = true;
                     }
                     _ => {}
@@ -2599,7 +2742,10 @@ fn parse_fields(
 
             // Lookup type via descriptor, When no Signature attribute exists
             if matches!(jtype.value, AstJTypeKind::Var) {
-                jtype = parse_field_type(lookup_string(c, descriptor)?.as_bytes(), 0)?.0;
+                jtype = import_jtype(
+                    &parse_field_type(lookup_string(c, descriptor)?.as_bytes(), 0, import_map)?.0,
+                    import_map,
+                );
             }
 
             if let Some(a) = constant_value_attribute {
@@ -2807,6 +2953,7 @@ fn parse_methods(
     c: &ConstPool,
     is_interface: bool,
     class_name: &NuVec,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(Vec<AstClassMethod>, usize), DecompilerError> {
     let (size, pos) = get_u16(data, pos)?;
     let mut pos = pos;
@@ -2826,6 +2973,7 @@ fn parse_methods(
             descriptor,
             attributes,
             class_name,
+            import_map,
         )?;
 
         out.push(m);
@@ -2889,6 +3037,7 @@ fn parse_interfaces(
     data: &[u8],
     pos: usize,
     const_pool: &ConstPool,
+    import_map: &mut HashMap<NuVec, NuVec>,
 ) -> Result<(Vec<AstJType>, usize), DecompilerError> {
     let (size, pos) = get_u16(data, pos)?;
     let mut pos = pos;
@@ -2901,7 +3050,7 @@ fn parse_interfaces(
         out.push(AstJType {
             annotated: Vec::new(),
             range: RANGE,
-            value: AstJTypeKind::Class(ntoident(interface)),
+            value: AstJTypeKind::Class(ntoident(import_class(interface, import_map))),
         });
     }
 
@@ -3222,6 +3371,8 @@ fn expect_data(data: &[u8], pos: usize, expected: &[u8]) -> Result<usize, Decomp
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use crate::{HEADER, decompile_class, parse_class_signature_info, parse_field_type};
     use editorconfig::EditorConfigFilled;
     use expect_test::expect;
@@ -3336,12 +3487,14 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+            import java.net.Socket;
+            import java.lang.String;
             public interface Constants {
-                public static final java.lang.String CONSTANT_A = "A";
-                public static final java.lang.String CONSTANT_B = "B";
-                public static final java.lang.String CONSTANT_C = "C";
+                public static final String CONSTANT_A = "A";
+                public static final String CONSTANT_B = "B";
+                public static final String CONSTANT_C = "C";
                 public void display();
-                public java.net.Socket createSocket(java.lang.String hostname, int port) throws java.io.IOException;
+                public Socket createSocket(java.lang.String hostname, int port) throws java.io.IOException;
             }
         "#]];
         expected.assert_eq(out);
@@ -3356,8 +3509,13 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package a.test;
+            import java.util.Map;
+            import java.util.List;
+            import java.lang.String;
+            import java.lang.Integer;
+            import java.util.logging.Logger;
             public class Types {
-                java.util.logging.Logger LOG;
+                Logger LOG;
                 boolean IS_ACTIVE;
                 byte one_byte;
                 int one_int;
@@ -3366,9 +3524,9 @@ mod tests {
                 double one_double;
                 float one_float;
                 char one_char;
-                java.lang.String one_string;
-                java.util.List<java.lang.String> one_list;
-                java.util.Map<java.lang.Integer, java.lang.String> one_map;
+                String one_string;
+                List<String> one_list;
+                Map<Integer, String> one_map;
                 public void Types() {
                     // Aload0
                     // Invokespecial(MethodRef(class: java/lang/Object, name_and_type: (name: "<init>", descriptor: "()V")))
@@ -3414,7 +3572,7 @@ mod tests {
                     // PutField(FieldRef(class: a/test/Types, name_and_type: (name: "one_map", descriptor: "Ljava/util/Map;")))
                     // Return
                 }
-                public static void main(java.lang.String[] a) {
+                public static void main(String[] a) {
                     // Return
                 }
             }
@@ -3431,7 +3589,8 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            public class Super extends java.io.IOException {
+            import java.io.IOException;
+            public class Super extends IOException {
                 public void Super() {
                     // Aload0
                     // Invokespecial(MethodRef(class: java/io/IOException, name_and_type: (name: "<init>", descriptor: "()V")))
@@ -3475,8 +3634,12 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
-            public interface SuperInterface<E> extends java.util.Collection, java.util.List {
-                default public java.util.stream.Stream<E> stream() {
+            import java.util.List;
+            import java.lang.Object;
+            import java.util.Collection;
+            import java.util.stream.Stream;
+            public interface SuperInterface<E> extends Collection, List {
+                default public Stream<E> stream() {
                     // Aload0
                     // Invokeinterface(InterfaceMethodRef(class: ch/emilycares/SuperInterface, name_and_type: (name: "spliterator", descriptor: "()Ljava/util/Spliterator;")), count: 1)
                     // Iconst0
@@ -3497,8 +3660,10 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+            import java.lang.String;
+            import java.util.HashSet;
             public class LocalVariableTable {
-                private java.util.HashSet<java.lang.String> a;
+                private HashSet<String> a;
                 public void LocalVariableTable() {
                     // Aload0
                     // Invokespecial(MethodRef(class: java/lang/Object, name_and_type: (name: "<init>", descriptor: "()V")))
@@ -3545,19 +3710,21 @@ mod tests {
         let expected = expect![[r#"
             // Decompiled with the java_lsp decompiler
             package ch.emilycares;
+            import java.lang.Enum;
+            import java.lang.String;
             public final enum Variants {
                 A,
                 B,
                 C;
-                private final java.lang.String tag;
-                private static final ch.emilycares.Variants[] $VALUES;
-                public static ch.emilycares.Variants[] values() {
+                private final String tag;
+                private static final Variants[] $VALUES;
+                public static Variants[] values() {
                     // Getstatic(FieldRef(class: ch/emilycares/Variants, name_and_type: (name: "$VALUES", descriptor: "[Lch/emilycares/Variants;")))
                     // Invokevirtual(MethodRef(class: [Lch/emilycares/Variants;, name_and_type: (name: "clone", descriptor: "()Ljava/lang/Object;")))
                     // Checkcast("[Lch/emilycares/Variants;")
                     // Areturn
                 }
-                public static ch.emilycares.Variants valueOf(java.lang.String name) {
+                public static Variants valueOf(java.lang.String name) {
                     // Ldc(Class "ch/emilycares/Variants")
                     // Aload0
                     // Invokestatic(MethodRef(class: java/lang/Enum, name_and_type: (name: "valueOf", descriptor: "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;")))
@@ -3574,12 +3741,12 @@ mod tests {
                     // PutField(FieldRef(class: ch/emilycares/Variants, name_and_type: (name: "tag", descriptor: "Ljava/lang/String;")))
                     // Return
                 }
-                public java.lang.String getTag() {
+                public String getTag() {
                     // Aload0
                     // GetField(FieldRef(class: ch/emilycares/Variants, name_and_type: (name: "tag", descriptor: "Ljava/lang/String;")))
                     // Areturn
                 }
-                private static ch.emilycares.Variants[] $values() {
+                private static Variants[] $values() {
                     // Iconst3
                     // Anewarray("ch/emilycares/Variants")
                     // Dup
@@ -3630,7 +3797,8 @@ mod tests {
     #[test]
     fn jtype_access() {
         let content = b"Ljava/util/HashMap<LA;LB;>.Factory";
-        let result = parse_field_type(content, 0).unwrap();
+        let mut import_map = HashMap::new();
+        let result = parse_field_type(content, 0, &mut import_map).unwrap();
         assert_eq!(content.len(), result.1);
         let expected = expect![[r#"
             AstJType {
@@ -3717,7 +3885,8 @@ mod tests {
         let content = NuVec::new_static(
             b"<E:Ljava/lang/Object;>Ljava/lang/Object;Ljava/util/SequencedCollection<TE;>;",
         );
-        let result = parse_class_signature_info(&content).unwrap();
+        let mut import_map = HashMap::new();
+        let result = parse_class_signature_info(&content, &mut import_map).unwrap();
         let expected = expect![[r#"
             ClassSignature {
                 args: [
@@ -3736,7 +3905,7 @@ mod tests {
                                     start: AstPoint { 0:0 },
                                     end: AstPoint { 0:0 },
                                 },
-                                value: "java.lang.Object",
+                                value: "Object",
                             },
                         ),
                     },
@@ -3752,7 +3921,7 @@ mod tests {
                                     start: AstPoint { 0:0 },
                                     end: AstPoint { 0:0 },
                                 },
-                                value: "java.util.SequencedCollection",
+                                value: "SequencedCollection",
                             },
                             [
                                 AstJType {
