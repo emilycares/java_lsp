@@ -26,7 +26,7 @@ impl LocalVariable {
     pub fn from_class_method(i: &AstClassMethod) -> Self {
         Self {
             jtype: ast_jtype_ref_to_jtype(&i.header.jtype),
-            name: (&i.header.name).into(),
+            name: i.header.name.value.clone(),
             range: i.range,
             flags: VarFlags::Function,
         }
@@ -35,7 +35,7 @@ impl LocalVariable {
     pub fn from_method_parameter(parameter: &AstMethodParameter) -> Self {
         Self {
             jtype: ast_jtype_ref_to_jtype(&parameter.jtype),
-            name: (&parameter.name).into(),
+            name: parameter.name.value.clone(),
             range: parameter.range,
             flags: VarFlags::empty(),
         }

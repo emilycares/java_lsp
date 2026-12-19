@@ -95,7 +95,7 @@ pub fn class_action(
 ) -> Result<(Class, Range), ClassActionError> {
     if let Some(class) = get_class::get_class(ast, point) {
         let range = to_lsp_range(&class.range).map_err(ClassActionError::ToLspRange)?;
-        return match tyres::resolve(&class.name, imports, class_map) {
+        return match tyres::resolve_with_generic(&class.name, &[], imports, class_map) {
             Ok(resolve_state) => Ok((resolve_state.class, range)),
             Err(tyres_error) => Err(ClassActionError::Tyres(tyres_error)),
         };

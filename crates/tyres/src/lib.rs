@@ -208,49 +208,6 @@ fn star_import_subclass(
     None
 }
 
-pub fn resolve(
-    class_name: &NuVec,
-    imports: &[ImportUnit],
-    class_map: &Arc<RwLock<HashMap<NuVec, Class>>>,
-) -> Result<ResolveState, TyresError> {
-    if class_name.contains_byte(b'.') {
-        return resolve_classpath(class_name, class_map, &[]);
-    }
-
-    let mut lang_class_key = NuVecBuilder::new();
-    lang_class_key.pusha(b"java.lang.");
-    lang_class_key.extend(class_name);
-    let lang_class_key = lang_class_key.finish();
-    if let Ok(cm) = class_map.read()
-        && let Some(ic) = cm.get(&lang_class_key)
-    {
-        let lang_class = ic.to_owned();
-        drop(cm);
-        return Ok(ResolveState {
-            jtype: JType::Class(lang_class_key),
-            class: parent::include_parent(lang_class, class_map, &[]),
-        });
-    }
-
-    let import_result = is_imported(class_name, imports, class_map);
-    match import_result {
-        Some(ImportResult::Class(c) | ImportResult::StaticClass(c)) => {
-            if let Ok(cm) = class_map.read()
-                && let Some(ic) = cm.get(&c)
-            {
-                let imported_class = ic.to_owned();
-                drop(cm);
-                return Ok(ResolveState {
-                    jtype: JType::Class(c),
-                    class: parent::include_parent(imported_class, class_map, &[]),
-                });
-            }
-            Err(TyresError::ClassNotFound { class_path: c })
-        }
-        None => Err(TyresError::NotImported(class_name.clone())),
-    }
-}
-
 pub fn resolve_with_generic(
     class_name: &NuVec,
     args: &[JType],
@@ -437,10 +394,13 @@ pub fn resolve_call_chain_value(
     if call_chain.is_empty() {
         return Err(TyresError::CallChainEmpty);
     }
-    let mut ops: Vec<ResolveState> = vec![ResolveState {
-        class: class.clone(),
-        jtype: JType::Class(class.class_path.clone()),
-    }];
+    let mut ops: Vec<ResolveState> = vec![
+        ResolveState {
+            class: class.clone(),
+            jtype: JType::Class(class.class_path.clone()),
+        };
+        8
+    ];
     let (methods, fields) = get_methods_and_fields(class, imports, class_map);
     for index in 0..call_chain.len() {
         let Some(item) = call_chain.get(index) else {
@@ -600,7 +560,7 @@ fn call_chain_op(
             jtype: JType::Class(class.class_path.clone()),
         }),
         CallItem::Class { name, range: _ } => {
-            if let Ok(o) = resolve(name, imports, class_map) {
+            if let Ok(o) = resolve_with_generic(name, &[], imports, class_map) {
                 return Ok(o);
             }
 
@@ -640,7 +600,7 @@ fn call_chain_op(
             if let Some(lo) = lo_va.iter().find(|va| va.name == *name) {
                 return resolve_var(lo, imports, class_map);
             }
-            resolve(name, imports, class_map)
+            resolve_with_generic(name, &[], imports, class_map)
         }
         CallItem::ArgumentList {
             prev,
@@ -761,7 +721,7 @@ fn call_chain_op_self(
             class: class.clone(),
             jtype: JType::Class(class.class_path.clone()),
         }),
-        CallItem::Class { name, range: _ } => resolve(name, imports, class_map),
+        CallItem::Class { name, range: _ } => resolve_with_generic(name, &[], imports, class_map),
         CallItem::ClassGeneric {
             name,
             range: _,
@@ -771,7 +731,7 @@ fn call_chain_op_self(
             if let Some(lo) = lo_va.iter().find(|va| va.name == *name) {
                 return resolve_var(lo, imports, class_map);
             }
-            resolve(name, imports, class_map)
+            resolve_with_generic(name, &[], imports, class_map)
         }
         CallItem::ArgumentList {
             prev,
@@ -907,13 +867,13 @@ pub fn resolve_jtype_with_generic(
                 ..Default::default()
             },
         }),
-        JType::Class(c) | JType::Generic(c, _) | JType::ClassOrPackage(c) => {
-            // TODO: Genireics not used
+        JType::Class(c) | JType::ClassOrPackage(c) => {
             resolve_with_generic(c, args, imports, class_map)
         }
+        JType::Generic(c, args) => resolve_with_generic(c, args, imports, class_map),
         JType::Parameter(p) => {
             let mut name = NuVecBuilder::new();
-            name.push(b'<');
+            name.pusha(b"<");
             name.extend(p);
             name.push(b'>');
             let name = name.finish();

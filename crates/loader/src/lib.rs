@@ -39,7 +39,7 @@ pub enum LoaderError {
     DtoRw(DtoRwError),
 }
 
-pub fn load_java_fs<T>(path: T, source: SourceDestination) -> Result<Class, LoaderError>
+pub fn load_java_fs<T>(path: T, source: &SourceDestination) -> Result<Vec<Class>, LoaderError>
 where
     T: AsRef<Path> + Debug,
 {
@@ -47,12 +47,15 @@ where
     java::load_java(&buf, source).map_err(LoaderError::ParseJava)
 }
 
-pub async fn load_java_fs_async<T>(path: T, source: SourceDestination) -> Result<Class, LoaderError>
+pub async fn load_java_fs_async<T>(
+    path: T,
+    source: SourceDestination,
+) -> Result<Vec<Class>, LoaderError>
 where
     T: AsRef<Path> + Debug,
 {
     let buf = tokio::fs::read(path).await.map_err(LoaderError::IO)?;
-    java::load_java(&buf, source).map_err(LoaderError::ParseJava)
+    java::load_java(&buf, &source).map_err(LoaderError::ParseJava)
 }
 
 pub fn load_class_fs<T>(
@@ -152,7 +155,7 @@ pub async fn load_java_files(dirs: VecDeque<PathBuf>) -> Vec<Class> {
 async fn visit_java_files(
     dir: &PathBuf,
     dirs: &mut VecDeque<PathBuf>,
-    cb: impl AsyncFn(&PathBuf) -> Option<Class>,
+    cb: impl AsyncFn(&PathBuf) -> Option<Vec<Class>>,
 ) -> Result<Vec<Class>, LoaderError> {
     let mut read_dir = tokio::fs::read_dir(dir).await.map_err(LoaderError::IO)?;
     let mut out: Vec<Class> = Vec::with_capacity(255);
@@ -167,7 +170,7 @@ async fn visit_java_files(
                 && let Some(o) = cb(&entry).await
             {
                 {
-                    out.push(o);
+                    out.extend(o);
                 }
             }
         }

@@ -137,7 +137,7 @@ fn get_interface_constants(
 ) -> impl Iterator<Item = LocalVariable> {
     constants.iter().map(move |i| LocalVariable {
         jtype: ast_jtype_ref_to_jtype(&i.jtype),
-        name: (&i.name).into(),
+        name: i.name.value.clone(),
         range: i.range,
         flags: VarFlags::empty(),
     })
@@ -185,7 +185,7 @@ fn interface_method(
 ) {
     out.push(LocalVariable {
         jtype: ast_jtype_ref_to_jtype(&method.header.jtype),
-        name: (&method.header.name).into(),
+        name: method.header.name.value.clone(),
         range: method.range,
         flags: VarFlags::Function,
     });
@@ -208,7 +208,7 @@ fn interface_default_method(
 ) -> Result<(), VariablesError> {
     out.push(LocalVariable {
         jtype: ast_jtype_ref_to_jtype(&method.header.jtype),
-        name: (&method.header.name).into(),
+        name: method.header.name.value.clone(),
         range: method.range,
         flags: VarFlags::Function,
     });
@@ -233,7 +233,7 @@ fn get_vars_method(
 ) -> Result<(), VariablesError> {
     out.push(LocalVariable {
         jtype: ast_jtype_ref_to_jtype(&method.header.jtype),
-        name: (&method.header.name).into(),
+        name: method.header.name.value.clone(),
         range: method.range,
         flags: VarFlags::Function,
     });
@@ -259,8 +259,8 @@ fn constructor(
     out: &mut Vec<LocalVariable>,
 ) -> Result<(), VariablesError> {
     out.push(LocalVariable {
-        jtype: JType::Class(cons.header.name.clone().into()),
-        name: (&cons.header.name).into(),
+        jtype: JType::Class(cons.header.name.value.clone()),
+        name: cons.header.name.value.clone(),
         range: cons.range,
         flags: VarFlags::Function,
     });
@@ -339,7 +339,7 @@ fn get_block_entry_vars(
         }) => {
             out.push(LocalVariable {
                 jtype: ast_jtype_ref_to_jtype(jtype),
-                name: name.into(),
+                name: name.value.clone(),
                 range: *range,
                 flags: VarFlags::empty(),
             });
@@ -683,7 +683,7 @@ pub fn from_block_variable(
     {
         let mut point = value.get_range().end;
         point.col += 1;
-        let mut cc = vec![];
+        let mut cc = Vec::with_capacity(8);
         call_chain::cc_expr(value, &point, false, &mut cc);
         let value_resolve_state = tyres::resolve_call_chain_value(
             &cc,
@@ -824,7 +824,7 @@ pub mod tests {
     };
 
     use ast::{error::PrintErr, types::AstPoint};
-    use dto::{Access, Class, ImportUnit, JType, Method, Parameter};
+    use dto::{Access, Class, ClassSignature, ImportUnit, JType, Method, Parameter};
     use expect_test::expect;
     use my_string::NuVec;
 
@@ -837,6 +837,14 @@ pub mod tests {
             Class {
                 access: Access::Public,
                 name: NuVec::new_static(b"Integer"),
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.lang.String"),
+            Class {
+                access: Access::Public,
+                name: NuVec::new_static(b"String"),
                 ..Default::default()
             },
         );
@@ -890,6 +898,38 @@ pub mod tests {
                     }],
                     ..Default::default()
                 }],
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.util.Optional"),
+            Class {
+                access: Access::Public,
+                name: NuVec::new_static(b"Optional"),
+                signature: Some(ClassSignature {
+                    args: vec![NuVec::new_static(b"T")],
+                    ret: JType::Void,
+                }),
+                methods: vec![
+                    Method {
+                        name: Some(NuVec::new_static(b"of")),
+                        parameters: vec![Parameter {
+                            name: None,
+                            jtype: JType::Parameter(NuVec::Static(b"T")),
+                        }],
+                        ret: JType::Generic(
+                            NuVec::new_static(b"java.util.Optional"),
+                            vec![JType::Parameter(NuVec::new_static(b"T"))],
+                        ),
+                        ..Default::default()
+                    },
+                    Method {
+                        name: Some(NuVec::new_static(b"get")),
+                        parameters: vec![],
+                        ret: JType::Parameter(NuVec::new_static(b"T")),
+                        ..Default::default()
+                    },
+                ],
                 ..Default::default()
             },
         );
@@ -1737,6 +1777,87 @@ public class Test {
                     },
                     flags: VarFlags(
                         0x0,
+                    ),
+                },
+            ]
+        "#]];
+        expected.assert_debug_eq(&out);
+    }
+
+    #[test]
+    fn optional() {
+        let content = br#"
+import my.Thing;
+import java.util.Optional;
+public class Test {
+    public Uni<Response> test() {
+        Optional<String> a = Optional.of("HIHI");
+        var b = a.get();
+    }
+}
+"#;
+        let tokens = ast::lexer::lex(content).unwrap();
+        let ast = ast::parse_file(&tokens).unwrap();
+        let class = Class::default();
+        let out = get_vars(
+            &ast,
+            &VariableContext {
+                point: Some(AstPoint::new(6, 21)),
+                imports: &[ImportUnit::Class(NuVec::Static(b"java.util.Optional"))],
+                class: &class,
+                class_map: get_class_map(),
+            },
+        )
+        .unwrap();
+        let expected = expect![[r#"
+            [
+                LocalVariable {
+                    jtype: Generic(
+                        "Uni",
+                        [
+                            Class(
+                                "Response",
+                            ),
+                        ],
+                    ),
+                    name: "test",
+                    range: AstRange {
+                        start: AstPoint { 4:4 },
+                        end: AstPoint { 7:5 },
+                    },
+                    flags: VarFlags(
+                        Function,
+                    ),
+                },
+                LocalVariable {
+                    jtype: Generic(
+                        "Optional",
+                        [
+                            Class(
+                                "String",
+                            ),
+                        ],
+                    ),
+                    name: "a",
+                    range: AstRange {
+                        start: AstPoint { 5:8 },
+                        end: AstPoint { 5:48 },
+                    },
+                    flags: VarFlags(
+                        0x0,
+                    ),
+                },
+                LocalVariable {
+                    jtype: Class(
+                        "java.lang.String",
+                    ),
+                    name: "b",
+                    range: AstRange {
+                        start: AstPoint { 6:8 },
+                        end: AstPoint { 6:23 },
+                    },
+                    flags: VarFlags(
+                        Computed,
                     ),
                 },
             ]

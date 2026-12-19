@@ -530,19 +530,19 @@ public class Test {
         let point = AstPoint::new(4, 10);
         let doc = Document::setup(cont, PathBuf::from_str("./").unwrap()).unwrap();
         let imports = vec![];
-        let class = parser::java::load_java_tree(&doc.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&doc.ast, &SourceDestination::None);
         let uri = Uri::from_str("file:///a").unwrap();
         let context = CodeActionContext {
             point: &point,
             imports: &imports,
             class_map: get_class_map(),
-            class: &class,
+            class: &class[0],
             vars: &variables::get_vars(
                 &doc.ast,
                 &VariableContext {
                     point: Some(point),
                     imports: &imports,
-                    class: &class,
+                    class: &class[0],
                     class_map: get_class_map(),
                 },
             )
@@ -575,19 +575,19 @@ public class Test {
             ImportUnit::Class(NuVec::new_static(b"java.io.FileInputStream")),
             ImportUnit::Class(NuVec::new_static(b"java.io.File")),
         ];
-        let class = parser::java::load_java_tree(&doc.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&doc.ast, &SourceDestination::None);
         let uri = Uri::from_str("file:///a").unwrap();
         let context = CodeActionContext {
             point: &point,
             imports: &imports,
             class_map: get_class_map(),
-            class: &class,
+            class: &class[0],
             vars: &variables::get_vars(
                 &doc.ast,
                 &VariableContext {
                     point: Some(point),
                     imports: &imports,
-                    class: &class,
+                    class: &class[0],
                     class_map: get_class_map(),
                 },
             )
@@ -621,19 +621,19 @@ public class Test {
         let point = AstPoint::new(5, 10);
         let doc = Document::setup(cont, PathBuf::from_str("./").unwrap()).unwrap();
         let imports = vec![];
-        let class = parser::java::load_java_tree(&doc.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&doc.ast, &SourceDestination::None);
         let uri = Uri::from_str("file:///a").unwrap();
         let context = CodeActionContext {
             point: &point,
             imports: &imports,
             class_map: get_class_map(),
-            class: &class,
+            class: &class[0],
             vars: &variables::get_vars(
                 &doc.ast,
                 &VariableContext {
                     point: Some(point),
                     imports: &imports,
-                    class: &class,
+                    class: &class[0],
                     class_map: get_class_map(),
                 },
             )

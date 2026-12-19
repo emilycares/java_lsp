@@ -38,9 +38,13 @@ precommit: fmt check test clippy doc dev nix check-jdk
 
 p: precommit
 
+tc:
+  cargo-nextest nextest run --workspace -- --skip integration
+  cargo build
+
 check-jdk:
   cargo run --release -- ast-check-jdk
 
 fuzz:
-  nix develop .#fuzz --command bash -c "FUZZ_TIME=300; for t in \$(cargo-fuzz list); do cargo-fuzz build "\$t" && cargo-fuzz run "\$t"; done"
+  nix develop .#fuzz --command bash -c "./fuzz/fuzz.sh"
   

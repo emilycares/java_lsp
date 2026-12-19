@@ -628,29 +628,6 @@ pub struct AstIdentifier {
     pub value: NuVec,
 }
 
-impl From<AstIdentifier> for NuVec {
-    fn from(value: AstIdentifier) -> Self {
-        value.value
-    }
-}
-
-impl From<&AstIdentifier> for NuVec {
-    fn from(value: &AstIdentifier) -> Self {
-        value.value.clone()
-    }
-}
-// impl From<AstIdentifier> for MyString {
-//     fn from(value: AstIdentifier) -> Self {
-//         value.value
-//     }
-// }
-
-// impl From<&AstIdentifier> for MyString {
-//     fn from(value: &AstIdentifier) -> Self {
-//         value.value.clone()
-//     }
-// }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct AstInt {

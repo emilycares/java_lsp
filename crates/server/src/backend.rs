@@ -315,16 +315,18 @@ impl Backend {
         if let Err(DocumentError::Diagnostic(diag)) = document.reparse_no_change() {
             current_file_diagnostics.push(*diag);
         }
-        let class = parser::update_project_java_file(dk, &document.ast);
-        let class_path = class.class_path.clone();
-        match references::reference_update_class(&class, &self.class_map, &self.reference_map) {
-            Ok(()) => {}
-            Err(e) => eprintln!("Got reference error: {e:?}"),
-        }
-        if let Ok(mut class_map) = self.class_map.write() {
-            class_map.insert(class_path, class);
-        } else {
-            eprintln!("class_map mutex poisoned");
+        let classes = parser::update_project_java_file(dk, &document.ast);
+        for class in classes {
+            let class_path = class.class_path.clone();
+            match references::reference_update_class(&class, &self.class_map, &self.reference_map) {
+                Ok(()) => {}
+                Err(e) => eprintln!("Got reference error: {e:?}"),
+            }
+            if let Ok(mut class_map) = self.class_map.write() {
+                class_map.insert(class_path, class);
+            } else {
+                eprintln!("class_map mutex poisoned");
+            }
         }
 
         send_diagnostic(
@@ -914,7 +916,7 @@ impl Backend {
             Some(cl.clone())
         } else if let Some(path) = doc.path.to_str() {
             let class = parser::update_project_java_file(NuVec::new(path.as_bytes()), &doc.ast);
-            Some(class)
+            class.first().map(ToOwned::to_owned)
         } else {
             eprintln!("Could not find class {class_path}");
             None

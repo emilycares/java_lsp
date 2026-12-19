@@ -299,14 +299,14 @@ public class Test {
         let point = AstPoint::new(6, 14);
         let document = Document::setup(cont, PathBuf::from_str("/Test.java").unwrap()).unwrap();
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
-        let class = parser::java::load_java_tree(&document.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&document.ast, &SourceDestination::None);
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
             &document.ast,
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -317,7 +317,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -354,14 +354,14 @@ public class Test {
         let point = AstPoint::new(8, 24);
         let document = Document::setup(cont, PathBuf::from_str("/Test.java").unwrap()).unwrap();
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
-        let class = parser::java::load_java_tree(&document.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&document.ast, &SourceDestination::None);
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
             &document.ast,
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -372,7 +372,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -405,14 +405,14 @@ public class Test extends ParGreet {
         let point = AstPoint::new(5, 19);
         let document = Document::setup(cont, PathBuf::from_str("/Test.java").unwrap()).unwrap();
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
-        let class = parser::java::load_java_tree(&document.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&document.ast, &SourceDestination::None);
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
             &document.ast,
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -423,7 +423,7 @@ public class Test extends ParGreet {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -512,7 +512,7 @@ public class Test {
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
         let class = parser::java::load_java_tree(
             &document.ast,
-            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+            &SourceDestination::Here(NuVec::new_static(file.as_bytes())),
         );
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
@@ -520,7 +520,7 @@ public class Test {
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -531,7 +531,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -600,7 +600,7 @@ public class Test {
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
         let class = parser::java::load_java_tree(
             &document.ast,
-            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+            &SourceDestination::Here(NuVec::new_static(file.as_bytes())),
         );
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
@@ -608,7 +608,7 @@ public class Test {
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -645,7 +645,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -685,7 +685,7 @@ public class Test {
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
         let class = parser::java::load_java_tree(
             &document.ast,
-            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+            &SourceDestination::Here(NuVec::new_static(file.as_bytes())),
         );
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
@@ -693,7 +693,7 @@ public class Test {
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -704,7 +704,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };
@@ -746,7 +746,7 @@ public class Test {
         let document_uri = Uri::from_str("file:///Test.java").unwrap();
         let class = parser::java::load_java_tree(
             &document.ast,
-            SourceDestination::Here(NuVec::new_static(file.as_bytes())),
+            &SourceDestination::Here(NuVec::new_static(file.as_bytes())),
         );
         let imports = imports::imports(&document.ast);
         let vars = variables::get_vars(
@@ -754,7 +754,7 @@ public class Test {
             &VariableContext {
                 point: Some(point),
                 imports: &imports,
-                class: &class,
+                class: &class[0],
                 class_map: get_class_map(),
             },
         )
@@ -765,7 +765,7 @@ public class Test {
             point: &point,
             vars: &vars,
             imports: &imports,
-            class: &class,
+            class: &class[0],
             class_map: get_class_map(),
             document_map: &Arc::new(RwLock::new(HashMap::new())),
         };

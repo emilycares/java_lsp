@@ -15,34 +15,34 @@ use ast::types::{AstAvailability, AstImport, AstImportUnit, AstJType, AstJTypeKi
 /// impl manual into
 pub fn ast_import_to_import_unit(value: AstImport) -> ImportUnit {
     match value.unit {
-        AstImportUnit::Class(ast_identifier) => ImportUnit::Class(ast_identifier.into()),
-        AstImportUnit::StaticClass(ast_identifier) => {
-            ImportUnit::StaticClass(ast_identifier.into())
-        }
+        AstImportUnit::Class(ast_identifier) => ImportUnit::Class(ast_identifier.value),
+        AstImportUnit::StaticClass(ast_identifier) => ImportUnit::StaticClass(ast_identifier.value),
         AstImportUnit::StaticClassMethod(ast_identifier, ast_identifier1) => {
-            ImportUnit::StaticClassMethod(ast_identifier.into(), ast_identifier1.into())
+            ImportUnit::StaticClassMethod(ast_identifier.value, ast_identifier1.value)
         }
-        AstImportUnit::Prefix(ast_identifier) => ImportUnit::Prefix(ast_identifier.into()),
+        AstImportUnit::Prefix(ast_identifier) => ImportUnit::Prefix(ast_identifier.value),
         AstImportUnit::StaticPrefix(ast_identifier) => {
-            ImportUnit::StaticPrefix(ast_identifier.into())
+            ImportUnit::StaticPrefix(ast_identifier.value)
         }
     }
 }
-
 #[must_use]
 /// impl manual into
 pub fn ast_import_ref_to_import_unit(value: &AstImport) -> ImportUnit {
     match &value.unit {
-        AstImportUnit::Class(ast_identifier) => ImportUnit::Class(ast_identifier.into()),
+        AstImportUnit::Class(ast_identifier) => ImportUnit::Class(ast_identifier.value.clone()),
         AstImportUnit::StaticClass(ast_identifier) => {
-            ImportUnit::StaticClass(ast_identifier.into())
+            ImportUnit::StaticClass(ast_identifier.value.clone())
         }
         AstImportUnit::StaticClassMethod(ast_identifier, ast_identifier1) => {
-            ImportUnit::StaticClassMethod(ast_identifier.into(), ast_identifier1.into())
+            ImportUnit::StaticClassMethod(
+                ast_identifier.value.clone(),
+                ast_identifier1.value.clone(),
+            )
         }
-        AstImportUnit::Prefix(ast_identifier) => ImportUnit::Prefix(ast_identifier.into()),
+        AstImportUnit::Prefix(ast_identifier) => ImportUnit::Prefix(ast_identifier.value.clone()),
         AstImportUnit::StaticPrefix(ast_identifier) => {
-            ImportUnit::StaticPrefix(ast_identifier.into())
+            ImportUnit::StaticPrefix(ast_identifier.value.clone())
         }
     }
 }
@@ -93,15 +93,15 @@ pub fn ast_jtype_ref_to_jtype(value: &AstJType) -> JType {
         AstJTypeKind::Short => JType::Short,
         AstJTypeKind::Boolean => JType::Boolean,
         AstJTypeKind::Wildcard => JType::Wildcard,
-        AstJTypeKind::Class(ast_identifier) => JType::Class(ast_identifier.into()),
+        AstJTypeKind::Class(ast_identifier) => JType::Class(ast_identifier.value.clone()),
         AstJTypeKind::ClassOrPackage(ast_identifier) => {
-            JType::ClassOrPackage(ast_identifier.into())
+            JType::ClassOrPackage(ast_identifier.value.clone())
         }
         AstJTypeKind::Array(ast_jtype) => {
             JType::Array(Box::new(ast_jtype_ref_to_jtype(ast_jtype.as_ref())))
         }
         AstJTypeKind::Generic(ast_identifier, ast_jtypes) => JType::Generic(
-            ast_identifier.into(),
+            ast_identifier.value.clone(),
             ast_jtypes.iter().map(ast_jtype_ref_to_jtype).collect(),
         ),
         AstJTypeKind::Var => JType::Var,
@@ -129,15 +129,13 @@ pub fn ast_jtype_to_jtype(value: AstJType) -> JType {
         AstJTypeKind::Short => JType::Short,
         AstJTypeKind::Boolean => JType::Boolean,
         AstJTypeKind::Wildcard => JType::Wildcard,
-        AstJTypeKind::Class(ast_identifier) => JType::Class(ast_identifier.into()),
-        AstJTypeKind::ClassOrPackage(ast_identifier) => {
-            JType::ClassOrPackage(ast_identifier.into())
-        }
+        AstJTypeKind::Class(ast_identifier) => JType::Class(ast_identifier.value),
+        AstJTypeKind::ClassOrPackage(ast_identifier) => JType::ClassOrPackage(ast_identifier.value),
         AstJTypeKind::Array(ast_jtype) => {
             JType::Array(Box::new(ast_jtype_ref_to_jtype(ast_jtype.as_ref())))
         }
         AstJTypeKind::Generic(ast_identifier, ast_jtypes) => JType::Generic(
-            ast_identifier.into(),
+            ast_identifier.value,
             ast_jtypes.iter().map(ast_jtype_ref_to_jtype).collect(),
         ),
         AstJTypeKind::Var => JType::Var,

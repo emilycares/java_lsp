@@ -82,9 +82,9 @@ public class Test {
 }
         "#;
         let document = Document::setup(cont, PathBuf::from_str("/Test.java").unwrap()).unwrap();
-        let class = parser::java::load_java_tree(&document.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&document.ast, &SourceDestination::None);
         let imports = imports::imports(&document.ast);
-        let out = get_inlay_hint(&document, &class, &imports, get_class_map()).unwrap();
+        let out = get_inlay_hint(&document, &class[0], &imports, get_class_map()).unwrap();
         let expected = expect![[r#"
             [
                 InlayHint {
@@ -120,9 +120,9 @@ public class Test {
 }
         "#;
         let document = Document::setup(cont, PathBuf::from_str("/Test.java").unwrap()).unwrap();
-        let class = parser::java::load_java_tree(&document.ast, SourceDestination::None);
+        let class = parser::java::load_java_tree(&document.ast, &SourceDestination::None);
         let imports = imports::imports(&document.ast);
-        let out = get_inlay_hint(&document, &class, &imports, get_class_map()).unwrap();
+        let out = get_inlay_hint(&document, &class[0], &imports, get_class_map()).unwrap();
         let expected = expect![[r#"
             [
                 InlayHint {

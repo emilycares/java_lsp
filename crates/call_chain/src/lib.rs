@@ -1402,13 +1402,13 @@ fn cc_expr_ident(
             let is_empty = out.is_empty();
             if let Some(args) = args {
                 out.push(CallItem::MethodCall {
-                    name: ast_identifier.into(),
+                    name: ast_identifier.value.clone(),
                     range: ast_identifier.range,
                     args: cc_arguments_for_method_call(args),
                 });
             } else if has_parent && !is_empty {
                 out.push(CallItem::FieldAccess {
-                    name: ast_identifier.into(),
+                    name: ast_identifier.value.clone(),
                     range: ast_identifier.range,
                 });
             } else {
@@ -1417,7 +1417,7 @@ fn cc_expr_ident(
                         range: ast_identifier.range,
                     },
                     _ => CallItem::ClassOrVariable {
-                        name: ast_identifier.into(),
+                        name: ast_identifier.value.clone(),
                         range: ast_identifier.range,
                     },
                 };

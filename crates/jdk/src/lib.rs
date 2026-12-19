@@ -237,14 +237,10 @@ async fn load_old(java_path: &Path, op_dir: &Path) -> Result<ClassFolder, JdkErr
     let source_dir = op_dir.join("src");
     let mut rt_jar = jre_lib.join("rt");
     rt_jar.set_extension("jar");
+    let source_dir = source_dir.to_str().ok_or(JdkError::Str)?;
     let mut classes = loader::load_classes_jar(
         &rt_jar,
-        SourceDestination::RelativeInFolder(
-            source_dir
-                .to_str()
-                .expect("Should be represented as string")
-                .into(),
-        ),
+        SourceDestination::RelativeInFolder(NuVec::new(source_dir.as_bytes())),
     )
     .await
     .map_err(JdkError::ParserLoader)?;
@@ -267,14 +263,10 @@ async fn load_javafx(
         let mut jfxrt = jre_lib.join("ext").join("jfxrt");
         jfxrt.set_extension("jar");
         if jfxrt.exists() {
+            let source_dir_jfx = source_dir_jfx.to_str().ok_or(JdkError::Str)?;
             let classes_jfx = loader::load_classes_jar(
                 jfxrt,
-                SourceDestination::RelativeInFolder(
-                    source_dir_jfx
-                        .to_str()
-                        .expect("Should be represented as string")
-                        .into(),
-                ),
+                SourceDestination::RelativeInFolder(NuVec::new(source_dir_jfx.as_bytes())),
             )
             .await
             .map_err(JdkError::ParserLoader)?;
@@ -315,14 +307,12 @@ async fn load_jmods(
 
                         handles.spawn(async move {
                             let relative_source = source_dir.join(&jmod_display);
+                            let relative_source = relative_source.to_str().ok_or(JdkError::Str)?;
                             let classes = loader::load_classes_jmod(
                                 jmod,
-                                SourceDestination::RelativeInFolder(
-                                    relative_source
-                                        .to_str()
-                                        .expect("Should be represented as string")
-                                        .into(),
-                                ),
+                                SourceDestination::RelativeInFolder(NuVec::new(
+                                    relative_source.as_bytes(),
+                                )),
                             )
                             .await
                             .map_err(JdkError::ParserLoader);

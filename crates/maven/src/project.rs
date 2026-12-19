@@ -102,16 +102,13 @@ pub async fn project_deps(
         let dep = Arc::new(dep.to_owned());
         handles.spawn(async move {
             let sender = sender.clone();
-            #[allow(clippy::collapsible_if)]
-            if false {
-                if decompile && let Some(jar_str) = jar.as_path().to_str() {
-                    let buf = read(&jar).ok()?;
-                    if let Err(e) =
-                        loader::base_decompile_classes_zip(jar_str, source.clone(), buf, None, true)
-                            .await
-                    {
-                        eprintln!("Failed to decompile jar: {}, {e:?}", jar.display());
-                    }
+            if decompile && let Some(jar_str) = jar.as_path().to_str() {
+                let buf = read(&jar).ok()?;
+                if let Err(e) =
+                    loader::base_decompile_classes_zip(jar_str, source.clone(), buf, None, true)
+                        .await
+                {
+                    eprintln!("Failed to decompile jar: {}, {e:?}", jar.display());
                 }
             }
 
@@ -205,22 +202,19 @@ async fn reindex(
     let source = deps_get_source(&deps_bas);
     if let Some(source_str) = source.as_path().to_str() {
         let buf = read(&jar).ok()?;
-        #[allow(clippy::collapsible_if)]
-        if false {
-            if !source.exists() {
-                match loader::base_decompile_classes_zip(
-                    source_str,
-                    source.clone(),
-                    buf.clone(),
-                    None,
-                    true,
-                )
-                .await
-                {
-                    Ok(()) => (),
-                    Err(e) => {
-                        eprintln!("Failed to decompile jar: {}, {e:?}", jar.display());
-                    }
+        if !source.exists() {
+            match loader::base_decompile_classes_zip(
+                source_str,
+                source.clone(),
+                buf.clone(),
+                None,
+                true,
+            )
+            .await
+            {
+                Ok(()) => (),
+                Err(e) => {
+                    eprintln!("Failed to decompile jar: {}, {e:?}", jar.display());
                 }
             }
         }

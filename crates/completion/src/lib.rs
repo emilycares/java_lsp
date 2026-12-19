@@ -319,7 +319,6 @@ pub fn classes(
                     }
                     true
                 })
-                .filter(|(_, i)| !i.name.contains_byte(b'&'))
                 .map(|(_, v)| {
                     class_describe(
                         v,

@@ -290,12 +290,6 @@ impl NuVecBuilder {
     }
 }
 
-impl From<&str> for NuVec {
-    fn from(value: &str) -> Self {
-        Self::new(value.as_bytes())
-    }
-}
-
 impl core::fmt::Display for NuVec {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.to_str())
