@@ -12,3 +12,5 @@ license.workspace = true
 expect-test.workspace = true
 
 [dependencies]
+ast.workspace = true
+memchr.workspace = true

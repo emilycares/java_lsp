@@ -80,11 +80,14 @@ fn main() {
         }
         Some(Command::FormatFile(p)) => {
             let mut tokens = Vec::new();
+            let Ok(current_dir) = std::env::current_dir() else {
+                return;
+            };
             cli::format_file(
                 &p,
                 &mut tokens,
                 true,
-                &editorconfig::load_editor_config_or_default().to_filled(),
+                &editorconfig::load_editor_config_or_detect(&current_dir, true).to_filled(),
             )
         }
         Some(Command::FormatDir(p)) => cli::format_dir(&p),

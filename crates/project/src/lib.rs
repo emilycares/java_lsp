@@ -37,8 +37,9 @@ pub struct Project {
 
 #[must_use]
 pub fn project_kind_to_project(dir: &str, kind: ProjectKind) -> Project {
-    let editor_config =
-        editorconfig::load_project_editor_config(&PathBuf::from(dir)).unwrap_or_default();
+    let path_buf = PathBuf::from(dir);
+    let editor_config = editorconfig::load_editor_config_or_detect(&path_buf, false);
+
     if let ProjectKind::Maven { .. } = kind
         && let Ok(pom) = load_pom_xml(PathBuf::from(dir).as_path())
     {

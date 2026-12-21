@@ -452,7 +452,10 @@ pub fn format_file(
 }
 
 pub fn format_dir(p: &PathBuf) {
-    let editorconfig = editorconfig::load_editor_config_or_default();
+    let Ok(current_dir) = std::env::current_dir() else {
+        return;
+    };
+    let editorconfig = editorconfig::load_editor_config_or_detect(&current_dir, true);
     let editorconfig = editorconfig.to_filled();
 
     let time = Instant::now();
@@ -478,8 +481,10 @@ pub fn format_piped() {
         eprintln!("Unable to read stdin");
         std::process::exit(2);
     }
-
-    let editorconfig = editorconfig::load_editor_config_or_default();
+    let Ok(current_dir) = std::env::current_dir() else {
+        return;
+    };
+    let editorconfig = editorconfig::load_editor_config_or_detect(&current_dir, false);
     let editorconfig = editorconfig.to_filled();
     let mut tokens = Vec::with_capacity(8192);
     match ast::lexer::lex_mut::<false>(&data, &mut tokens) {

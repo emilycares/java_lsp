@@ -1,4 +1,10 @@
-use std::{env::current_dir, fs::read_to_string, path::Path};
+use std::{
+    fs::{File, read_to_string},
+    io::{IsTerminal, Write},
+    path::Path,
+};
+
+mod guess_format;
 
 #[derive(Debug, Clone)]
 pub struct EditorConfig {
@@ -66,11 +72,33 @@ pub enum EditorConfigError {
     IO(std::io::Error),
 }
 
-pub fn load_editor_config_or_default() -> EditorConfig {
-    current_dir().map_or_else(
-        |_| EditorConfig::default(),
-        |c| load_project_editor_config(&c).unwrap_or_default(),
-    )
+pub fn load_editor_config_or_detect(current_dir: &Path, cli: bool) -> EditorConfig {
+    match load_project_editor_config(current_dir) {
+        Ok(o) => {
+            return o;
+        }
+        Err(_) => {
+            if let Some(o) = guess_format::walk_java_files(current_dir) {
+                if cli {
+                    if std::io::stdout().is_terminal() {
+                        let guessed = write_editorconfig(o.clone().to_filled());
+                        eprintln!("Please define a .editorconfig in the root of your project. Here is the guessed one:
+{guessed}
+Do you want to write the guessed .editorconfig?
+[\x1b[32;1;4my\x1b[0m/n]");
+                        let mut buf = String::with_capacity(6);
+                        if std::io::stdin().read_line(&mut buf).is_ok() && buf.trim_end() == "y" {
+                            let _ = write_file_editor_config(current_dir, guessed);
+                        }
+                    } else {
+                        eprintln!("Please define a .editorconfig in the root of your project.");
+                    }
+                }
+                return o;
+            }
+        }
+    }
+    EditorConfig::default()
 }
 
 pub fn load_project_editor_config(project_dir: &Path) -> Result<EditorConfig, EditorConfigError> {
@@ -78,6 +106,13 @@ pub fn load_project_editor_config(project_dir: &Path) -> Result<EditorConfig, Ed
 
     let content = read_to_string(file).map_err(EditorConfigError::IO)?;
     Ok(parser(&content))
+}
+
+fn write_file_editor_config(current_dir: &Path, guessed: String) -> Result<(), std::io::Error> {
+    let file = current_dir.join(".editorconfig");
+    let mut file = File::create(file)?;
+    file.write_all(guessed.as_bytes())?;
+    Ok(())
 }
 
 pub fn parser(content: &str) -> EditorConfig {
@@ -129,6 +164,32 @@ pub fn parser(content: &str) -> EditorConfig {
         }
     }
     out
+}
+
+pub fn write_editorconfig(config: EditorConfigFilled) -> String {
+    let end_of_line = match config.end_of_line {
+        EndOfLine::LF => "lf",
+        EndOfLine::CRLF => "crlf",
+        EndOfLine::CR => "cr",
+    };
+    let indent_style = match config.indent_style {
+        IndentStyle::Space => "space",
+        IndentStyle::Tab => "tab",
+    };
+    let indent_size = config.indent_size;
+    format!(
+        "# editor config: https://editorconfig.org
+root = true
+
+[*]
+charset = utf-8
+indent_style = {indent_style}
+indent_size = {indent_size}
+end_of_line = {end_of_line}
+insert_final_newline = true
+trim_trailing_whitespace = true
+"
+    )
 }
 
 #[cfg(test)]

@@ -57,7 +57,7 @@ members = [
     "crates/signature",
     "crates/references",
     "crates/decompiler",
-    "crates/dto_extra",
+    "crates/dto_extra", 
 ]
 exclude = [
     "editor/zed",
