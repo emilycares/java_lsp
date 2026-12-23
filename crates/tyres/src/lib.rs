@@ -5,7 +5,7 @@
 #![allow(clippy::missing_errors_doc)]
 #![allow(clippy::too_many_lines)]
 #![allow(clippy::implicit_hasher)]
-mod parent;
+pub mod parent;
 
 use std::{
     collections::HashMap,

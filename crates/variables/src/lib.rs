@@ -393,9 +393,6 @@ fn base_expr(
     context: &VariableContext,
     out: &mut Vec<LocalVariable>,
 ) -> Result<(), VariablesError> {
-    if !is_in_range_c(expr.range, &context.point) {
-        return Ok(());
-    }
     if let Some(v) = &expr.values
         && !v.values.is_empty()
     {
@@ -450,27 +447,32 @@ fn lambda_tyres(
     context: &VariableContext<'_>,
     out: &mut Vec<LocalVariable>,
 ) -> Result<(), VariablesError> {
-    for i in method_candidates {
-        if let Some(p) = i.parameters.get(index)
-            && let JType::Class(c) = &p.jtype
-            && let Ok(cm) = context.class_map.read()
-            && let Some(resolved) = cm.get(c)
-            && let Some(method) = resolved.methods.first()
-        {
-            for (mp, lp) in method.parameters.iter().zip(&lambda.parameters.values) {
-                if lp.name.value == "_" {
-                    continue;
+    for method_candidate in method_candidates {
+        if let Some(p) = method_candidate.parameters.get(index) {
+            match &p.jtype {
+                JType::Generic(c, parameters) => {
+                    if let Ok(cm) = context.class_map.read()
+                        && let Some(resolved) = cm.get(c)
+                    {
+                        let class = tyres::parent::include_parent(
+                            resolved.to_owned(),
+                            &context.class_map,
+                            parameters,
+                        );
+                        if let Some(m) = class.methods.first() {
+                            fold_lambda(lambda, m, out);
+                        }
+                    }
                 }
-                let o = LocalVariable {
-                    jtype: lp
-                        .jtype
-                        .as_ref()
-                        .map_or_else(|| mp.jtype.clone(), ast_jtype_ref_to_jtype),
-                    name: lp.name.value.clone(),
-                    range: lp.range,
-                    flags: VarFlags::Computed,
-                };
-                out.push(o);
+                JType::Class(c) => {
+                    if let Ok(cm) = context.class_map.read()
+                        && let Some(resolved) = cm.get(c)
+                        && let Some(method) = resolved.methods.first()
+                    {
+                        fold_lambda(lambda, method, out);
+                    }
+                }
+                _ => (),
             }
             return match &lambda.rhs {
                 AstLambdaRhs::None => Ok(()),
@@ -483,6 +485,23 @@ fn lambda_tyres(
     }
     // Fallback
     expression(v, context, out)
+}
+
+fn fold_lambda(lambda: &AstLambda, m: &dto::Method, out: &mut Vec<LocalVariable>) {
+    for (mp, lp) in m.parameters.iter().zip(&lambda.parameters.values) {
+        if lp.name.value == "_" {
+            continue;
+        }
+        out.push(LocalVariable {
+            jtype: lp
+                .jtype
+                .as_ref()
+                .map_or_else(|| mp.jtype.clone(), ast_jtype_ref_to_jtype),
+            name: lp.name.value.clone(),
+            range: lp.range,
+            flags: VarFlags::Computed,
+        });
+    }
 }
 
 fn match_ident(name: Option<&NuVec>, ident: &AstExpressionIdentifier) -> bool {
@@ -702,7 +721,9 @@ pub fn from_block_variable(
                 });
                 return Ok(());
             }
-            Err(e) => return Err(VariablesError::Tyres(e)),
+            Err(e) => {
+                eprintln!("variables tyres error: {e:?}");
+            }
         }
     }
     out.push(LocalVariable {
@@ -924,12 +945,45 @@ pub mod tests {
                         ..Default::default()
                     },
                     Method {
+                        name: Some(NuVec::new_static(b"ifPresent")),
+                        parameters: vec![Parameter {
+                            name: None,
+                            jtype: JType::Generic(
+                                NuVec::Static(b"java.util.function.Consumer"),
+                                vec![JType::Parameter(NuVec::Static(b"T"))],
+                            ),
+                        }],
+                        ret: JType::Void,
+                        ..Default::default()
+                    },
+                    Method {
                         name: Some(NuVec::new_static(b"get")),
                         parameters: vec![],
                         ret: JType::Parameter(NuVec::new_static(b"T")),
                         ..Default::default()
                     },
                 ],
+                ..Default::default()
+            },
+        );
+        class_map.insert(
+            NuVec::new_static(b"java.util.function.Consumer"),
+            Class {
+                access: Access::Public,
+                name: NuVec::new_static(b"Consumer"),
+                signature: Some(ClassSignature {
+                    args: vec![NuVec::new_static(b"T")],
+                    ret: JType::Void,
+                }),
+                methods: vec![Method {
+                    name: Some(NuVec::new_static(b"accept")),
+                    parameters: vec![Parameter {
+                        name: None,
+                        jtype: JType::Parameter(NuVec::Static(b"T")),
+                    }],
+                    ret: JType::Void,
+                    ..Default::default()
+                }],
                 ..Default::default()
             },
         );
@@ -1785,7 +1839,7 @@ public class Test {
     }
 
     #[test]
-    fn optional() {
+    fn optional_get() {
         let content = br#"
 import my.Thing;
 import java.util.Optional;
@@ -1855,6 +1909,89 @@ public class Test {
                     range: AstRange {
                         start: AstPoint { 6:8 },
                         end: AstPoint { 6:23 },
+                    },
+                    flags: VarFlags(
+                        Computed,
+                    ),
+                },
+            ]
+        "#]];
+        expected.assert_debug_eq(&out);
+    }
+
+    #[test]
+    fn optional_if_present() {
+        let content = br#"
+import my.Thing;
+import java.util.Optional;
+public class Test {
+    public Uni<Response> test() {
+        Optional<String> a = Optional.of("HIHI");
+        a.ifPresent(iaaa -> {
+            System.out.println(iaaa);
+        });
+    }
+}
+"#;
+        let tokens = ast::lexer::lex(content).unwrap();
+        let ast = ast::parse_file(&tokens).unwrap();
+        let class = Class::default();
+        let out = get_vars(
+            &ast,
+            &VariableContext {
+                point: Some(AstPoint::new(6, 21)),
+                imports: &[ImportUnit::Class(NuVec::Static(b"java.util.Optional"))],
+                class: &class,
+                class_map: get_class_map(),
+            },
+        )
+        .unwrap();
+        let expected = expect![[r#"
+            [
+                LocalVariable {
+                    jtype: Generic(
+                        "Uni",
+                        [
+                            Class(
+                                "Response",
+                            ),
+                        ],
+                    ),
+                    name: "test",
+                    range: AstRange {
+                        start: AstPoint { 4:4 },
+                        end: AstPoint { 9:5 },
+                    },
+                    flags: VarFlags(
+                        Function,
+                    ),
+                },
+                LocalVariable {
+                    jtype: Generic(
+                        "Optional",
+                        [
+                            Class(
+                                "String",
+                            ),
+                        ],
+                    ),
+                    name: "a",
+                    range: AstRange {
+                        start: AstPoint { 5:8 },
+                        end: AstPoint { 5:48 },
+                    },
+                    flags: VarFlags(
+                        0x0,
+                    ),
+                },
+                LocalVariable {
+                    jtype: Class(
+                        "String",
+                    ),
+                    name: "iaaa",
+                    range: AstRange {
+                        start: AstPoint { 6:20 },
+                        end: AstPoint { 6:24 },
                     },
                     flags: VarFlags(
                         Computed,

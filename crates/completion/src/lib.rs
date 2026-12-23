@@ -234,7 +234,7 @@ fn method_snippet(m: &Method, class_name: Option<&NuVec>) -> Option<Snippet> {
 
 fn type_to_snippet(import: &mut Option<ImportUnit>, p: &Parameter) -> String {
     match &p.jtype {
-        JType::Class(c) => match c.as_bytes() {
+        JType::Class(c) | JType::Generic(c, _) => match c.as_bytes() {
             b"java.util.stream.Collector" => {
                 *import = Some(ImportUnit::Class(NuVec::new_static(
                     b"java.util.stream.Collectors",
