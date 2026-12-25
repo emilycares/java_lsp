@@ -1187,7 +1187,10 @@ pub fn parse_expression(
                 }
             }
             Err(e) => {
-                if out.is_empty() {
+                if out.is_empty()
+                    || assert_token(tokens, pos, Token::LeftParen).is_ok()
+                    || assert_token(tokens, pos, Token::LeftParenCurly).is_ok()
+                {
                     return Err(e);
                 }
                 break;
@@ -2242,12 +2245,31 @@ fn parse_block_entry_options(
             }
         }
     }
-    match parse_thing(tokens, pos) {
-        Ok((thing, pos)) => {
-            return Ok((AstBlockEntry::Thing(Box::new(thing)), pos));
-        }
-        Err(e) => {
-            errors[24] = Some((NuVec::new_static(b"class thing"), e));
+    if matches!(
+        current.token,
+        Token::At
+            | Token::Public
+            | Token::Private
+            | Token::Protected
+            | Token::Static
+            | Token::Final
+            | Token::Abstract
+            | Token::StrictFp
+            | Token::Sealed
+            | Token::Non
+            | Token::Class
+            | Token::Record
+            | Token::Interface
+            | Token::Enum
+            | Token::AtInterface
+    ) {
+        match parse_thing(tokens, pos) {
+            Ok((thing, pos)) => {
+                return Ok((AstBlockEntry::Thing(Box::new(thing)), pos));
+            }
+            Err(e) => {
+                errors[24] = Some((NuVec::new_static(b"class thing"), e));
+            }
         }
     }
     match parse_block_expression_options(tokens, pos, block_entry_options) {

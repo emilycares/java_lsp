@@ -36,7 +36,7 @@
 
         craneLib = (crane.mkLib pkgs).overrideToolchain (
           p:
-          p.rust-bin.stable."1.100.1".default.override {
+          p.rust-bin.stable."1.101.0".default.override {
             extensions = [
               "rust-src"
               "rust-analyzer"

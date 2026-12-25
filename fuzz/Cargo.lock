@@ -109,6 +109,10 @@ dependencies = [
 [[package]]
 name = "editorconfig"
 version = "0.1.0"
+dependencies = [
+ "ast",
+ "memchr",
+]
 
 [[package]]
 name = "find-msvc-tools"

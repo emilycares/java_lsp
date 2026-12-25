@@ -430,6 +430,9 @@ fn base_expr(
         }
         for (index, v) in v.values.iter().enumerate() {
             if let Some(AstExpressionKind::Lambda(lambda)) = v.first() {
+                if lambda_specified_types(lambda, out) {
+                    continue;
+                }
                 lambda_tyres(&method_candidates, index, lambda, v, context, out)?;
             } else {
                 expression(v, context, out)?;
@@ -437,6 +440,21 @@ fn base_expr(
         }
     }
     Ok(())
+}
+
+fn lambda_specified_types(lambda: &AstLambda, out: &mut Vec<LocalVariable>) -> bool {
+    if lambda.parameters.values.iter().all(|i| i.jtype.is_some()) {
+        for p in &lambda.parameters.values {
+            out.push(LocalVariable {
+                jtype: p.jtype.as_ref().map_or(JType::Var, ast_jtype_ref_to_jtype),
+                name: p.name.value.clone(),
+                range: p.range,
+                flags: VarFlags::empty(),
+            });
+        }
+        return true;
+    }
+    false
 }
 
 fn lambda_tyres(
@@ -493,10 +511,7 @@ fn fold_lambda(lambda: &AstLambda, m: &dto::Method, out: &mut Vec<LocalVariable>
             continue;
         }
         out.push(LocalVariable {
-            jtype: lp
-                .jtype
-                .as_ref()
-                .map_or_else(|| mp.jtype.clone(), ast_jtype_ref_to_jtype),
+            jtype: mp.jtype.clone(),
             name: lp.name.value.clone(),
             range: lp.range,
             flags: VarFlags::Computed,
